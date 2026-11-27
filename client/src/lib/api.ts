@@ -1,4 +1,12 @@
-export const API_BASE = (import.meta.env.VITE_API_BASE || '/api/v1').replace(/\/$/, '');
+const configuredBase = import.meta.env.VITE_API_BASE?.trim();
+
+if (!configuredBase) {
+  throw new Error(
+    'VITE_API_BASE is not set. Add it to client/.env (see client/.env.example).',
+  );
+}
+
+export const API_BASE = configuredBase.replace(/\/$/, '');
 
 export class ApiError extends Error {
   status: number;

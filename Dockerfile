@@ -3,6 +3,10 @@
 # --- 1. Build React client -------------------------------------------------
 FROM node:22-bookworm-slim AS client-build
 WORKDIR /app/client
+# `client/.env` is excluded by .dockerignore, so the build-time base URL is
+# supplied here. Override with `--build-arg VITE_API_BASE=...` when needed.
+ARG VITE_API_BASE=/api/v1
+ENV VITE_API_BASE=$VITE_API_BASE
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY client/ ./
