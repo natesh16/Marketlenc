@@ -153,16 +153,8 @@ export default function ResearchView({ result }: { result: ResearchResult }) {
           <section className="card">
             <div className="section-head">
               <h2>Shareholding evidence</h2>
-              <span className="muted">{shareholding.source ?? 'No uploaded filing evidence'}</span>
+              <span className="muted">{shareholding.source ?? 'Provider data'}</span>
             </div>
-            {shareholding.official_filing?.source_file ? (
-              <p className="muted small">
-                Latest filing: {shareholding.official_filing.source_file}
-                {shareholding.official_filing.period ? ` · ${shareholding.official_filing.period}` : ''}
-              </p>
-            ) : (
-              <p className="warn-inline">No official shareholding filing is stored for this symbol. Upload one on the Filings page to replace provider estimates.</p>
-            )}
             <StatGrid
               items={[
                 { label: 'Promoter %', value: percent(shareholding.promoters_pct) },
@@ -200,62 +192,6 @@ export default function ResearchView({ result }: { result: ResearchResult }) {
 
       {tab === 'sources' && (
         <>
-          <section className="card">
-            <h2>Uploaded filing evidence</h2>
-            <p className="muted">
-              These are the exact files stored in this MarketLens instance and supplied to the research agents.
-            </p>
-            {result.uploaded_filings?.length ? (
-              <div className="source-list">
-                {result.uploaded_filings.map((filing: any) => (
-                  <div className="source-row" key={filing.id}>
-                    <div>
-                      <strong>{filing.original_name}</strong>
-                      <p className="muted">
-                        {filing.symbol} · {filing.filing_type}
-                        {filing.period ? ` · ${filing.period}` : ''}
-                        {filing.basis ? ` · ${filing.basis}` : ''}
-                        {filing.uploaded_at ? ` · uploaded ${formatDateTime(filing.uploaded_at)}` : ''}
-                      </p>
-                      <small className="muted">SHA-256: {filing.sha256}</small>
-                    </div>
-                    <div className="source-actions">
-                      <a href={apiUrl(`/filings/${filing.id}/original`)} target="_blank" rel="noreferrer">Original filing</a>
-                      <a href={apiUrl(`/filings/${filing.id}`)} target="_blank" rel="noreferrer">Extracted record</a>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted">No uploaded filing is stored for this ticker yet.</p>
-            )}
-          </section>
-
-          {Array.isArray(result.official_financial_filings) && result.official_financial_filings.length > 0 && (
-            <section className="card">
-              <h2>Financial XBRL evidence</h2>
-              <div className="source-list">
-                {result.official_financial_filings.map((filing: any, index: number) => (
-                  <div className="source-row" key={index}>
-                    <div>
-                      <strong>{filing.source_file ?? 'Financial filing'}</strong>
-                      <p className="muted">
-                        {filing.basis ?? 'unspecified'} · {filing.periods?.length ?? 0} period(s) ·{' '}
-                        {filing.mapped_facts_count ?? '—'} mapped / {filing.unmapped_facts_count ?? '—'} unmapped facts
-                      </p>
-                      <small className="muted">Contexts and dimensions are preserved in the extracted record.</small>
-                    </div>
-                    {filing.filing_id && (
-                      <div className="source-actions">
-                        <a href={apiUrl(`/filings/${filing.filing_id}`)} target="_blank" rel="noreferrer">Extracted record</a>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
           <section className="card">
             <h2>Official exchange filing portals</h2>
             <div className="source-chips">

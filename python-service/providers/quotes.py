@@ -24,6 +24,8 @@ import yfinance as yf
 from providers.market_clock import market_state, now_utc, quote_ttl_seconds, technicals_ttl_seconds
 
 _LOCK = threading.Lock()
+_SYMBOL_LOCKS: dict[str, threading.Lock] = {}
+_RATE_LIMITED_UNTIL = 0.0
 _QUOTE_CACHE: dict[str, tuple[float, dict]] = {}
 _TECH_CACHE: dict[str, tuple[float, dict]] = {}
 _DELAY_SECONDS = int(os.getenv("MARKET_DATA_DELAY_SECONDS", "900"))
@@ -124,90 +126,114 @@ def _technicals(ticker: str) -> dict:
     return result
 
 
+def _symbol_lock(ticker: str) -> threading.Lock:
+    with _LOCK:
+        lock = _SYMBOL_LOCKS.get(ticker)
+        if lock is None:
+            lock = threading.Lock()
+            _SYMBOL_LOCKS[ticker] = lock
+        return lock
+
+
+def _is_rate_limit_exc(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "429" in text or "too many requests" in text or "rate limit" in text
+
+
 def _quote_one(symbol: str) -> dict:
+    global _RATE_LIMITED_UNTIL
     ticker = normalize_symbol(symbol)
     cached = _cache_get(_QUOTE_CACHE, ticker)
     if cached is not None:
         return {**cached, "cache": "hit"}
 
-    observed_at = now_utc().isoformat()
-    state = market_state()
-    price = previous_close = day_open = day_high = day_low = None
-    year_high = year_low = volume = currency = None
-    source_detail = "fast_info"
-    try:
-        instrument = yf.Ticker(ticker)
-        fast = instrument.fast_info
-        price = _num(_fast_get(fast, "last_price", "lastPrice"))
-        previous_close = _num(_fast_get(fast, "previous_close", "previousClose", "regular_market_previous_close"))
-        day_open = _num(_fast_get(fast, "open"))
-        day_high = _num(_fast_get(fast, "day_high", "dayHigh"))
-        day_low = _num(_fast_get(fast, "day_low", "dayLow"))
-        year_high = _num(_fast_get(fast, "year_high", "yearHigh"))
-        year_low = _num(_fast_get(fast, "year_low", "yearLow"))
-        volume = _num(_fast_get(fast, "last_volume", "lastVolume"))
-        currency = _fast_get(fast, "currency") or "INR"
-    except Exception:
-        pass
+    with _symbol_lock(ticker):
+        cached = _cache_get(_QUOTE_CACHE, ticker)
+        if cached is not None:
+            return {**cached, "cache": "hit"}
+        if time.time() < _RATE_LIMITED_UNTIL:
+            raise ValueError(f"Upstream quote provider is cooling down after rate limiting for {ticker}.")
 
-    # Fallback: derive the quote from the most recent daily bars.
-    if price is None or previous_close is None:
+        observed_at = now_utc().isoformat()
+        state = market_state()
+        price = previous_close = day_open = day_high = day_low = None
+        year_high = year_low = volume = currency = None
+        source_detail = "fast_info"
         try:
-            daily = yf.Ticker(ticker).history(period="1mo", interval="1d", auto_adjust=False)
-            close = daily["Close"].dropna()
-            if not close.empty:
-                price = price if price is not None else _num(close.iloc[-1])
-                previous_close = previous_close if previous_close is not None else (
-                    _num(close.iloc[-2]) if len(close) > 1 else None)
-                day_open = day_open if day_open is not None else _num(daily["Open"].iloc[-1])
-                day_high = day_high if day_high is not None else _num(daily["High"].iloc[-1])
-                day_low = day_low if day_low is not None else _num(daily["Low"].iloc[-1])
-                volume = volume if volume is not None else _num(daily["Volume"].iloc[-1])
-                source_detail = "daily_history"
-        except Exception:
-            pass
+            instrument = yf.Ticker(ticker)
+            fast = instrument.fast_info
+            price = _num(_fast_get(fast, "last_price", "lastPrice"))
+            previous_close = _num(_fast_get(fast, "previous_close", "previousClose", "regular_market_previous_close"))
+            day_open = _num(_fast_get(fast, "open"))
+            day_high = _num(_fast_get(fast, "day_high", "dayHigh"))
+            day_low = _num(_fast_get(fast, "day_low", "dayLow"))
+            year_high = _num(_fast_get(fast, "year_high", "yearHigh"))
+            year_low = _num(_fast_get(fast, "year_low", "yearLow"))
+            volume = _num(_fast_get(fast, "last_volume", "lastVolume"))
+            currency = _fast_get(fast, "currency") or "INR"
+        except Exception as exc:
+            if _is_rate_limit_exc(exc):
+                _RATE_LIMITED_UNTIL = time.time() + 30.0
 
-    if price is None:
-        raise ValueError(f"No quote available for {ticker}. Check the NSE/BSE symbol or provider availability.")
+        # Fallback: derive the quote from the most recent daily bars.
+        if price is None or previous_close is None:
+            try:
+                daily = yf.Ticker(ticker).history(period="1mo", interval="1d", auto_adjust=False)
+                close = daily["Close"].dropna()
+                if not close.empty:
+                    price = price if price is not None else _num(close.iloc[-1])
+                    previous_close = previous_close if previous_close is not None else (
+                        _num(close.iloc[-2]) if len(close) > 1 else None)
+                    day_open = day_open if day_open is not None else _num(daily["Open"].iloc[-1])
+                    day_high = day_high if day_high is not None else _num(daily["High"].iloc[-1])
+                    day_low = day_low if day_low is not None else _num(daily["Low"].iloc[-1])
+                    volume = volume if volume is not None else _num(daily["Volume"].iloc[-1])
+                    source_detail = "daily_history"
+            except Exception as exc:
+                if _is_rate_limit_exc(exc):
+                    _RATE_LIMITED_UNTIL = time.time() + 30.0
 
-    tech = _technicals(ticker)
-    if year_high is None:
-        year_high = tech.get("year_high")
-    if year_low is None:
-        year_low = tech.get("year_low")
+        if price is None:
+            raise ValueError(f"No quote available for {ticker}. Check the NSE/BSE symbol or provider availability.")
 
-    change = price - previous_close if previous_close not in (None, 0) else None
-    change_pct = (change / previous_close * 100) if change is not None and previous_close else None
-    quote = {
-        "symbol": ticker,
-        "price": _round(price),
-        "previous_close": _round(previous_close),
-        "change": _round(change),
-        "change_pct": _round(change_pct),
-        "day_open": _round(day_open),
-        "day_high": _round(day_high),
-        "day_low": _round(day_low),
-        "year_high": _round(year_high),
-        "year_low": _round(year_low),
-        "volume": int(volume) if volume is not None else None,
-        "avg_volume_20d": tech.get("avg_volume_20d"),
-        "currency": currency or "INR",
-        "rsi14": tech.get("rsi14"),
-        "ma20": tech.get("ma20"),
-        "ma50": tech.get("ma50"),
-        "ma200": tech.get("ma200"),
-        "history_points": tech.get("history_points"),
-        "last_bar_date": tech.get("last_bar_date"),
-        "market_state": state,
-        "provider": _PROVIDER,
-        "provider_detail": source_detail,
-        "delay_seconds": _DELAY_SECONDS,
-        "as_of": observed_at,
-        "is_stale": False,
-        "cache": "miss",
-    }
-    _cache_put(_QUOTE_CACHE, ticker, {k: v for k, v in quote.items() if k != "cache"})
-    return quote
+        tech = _technicals(ticker)
+        if year_high is None:
+            year_high = tech.get("year_high")
+        if year_low is None:
+            year_low = tech.get("year_low")
+
+        change = price - previous_close if previous_close not in (None, 0) else None
+        change_pct = (change / previous_close * 100) if change is not None and previous_close else None
+        quote = {
+            "symbol": ticker,
+            "price": _round(price),
+            "previous_close": _round(previous_close),
+            "change": _round(change),
+            "change_pct": _round(change_pct),
+            "day_open": _round(day_open),
+            "day_high": _round(day_high),
+            "day_low": _round(day_low),
+            "year_high": _round(year_high),
+            "year_low": _round(year_low),
+            "volume": int(volume) if volume is not None else None,
+            "avg_volume_20d": tech.get("avg_volume_20d"),
+            "currency": currency or "INR",
+            "rsi14": tech.get("rsi14"),
+            "ma20": tech.get("ma20"),
+            "ma50": tech.get("ma50"),
+            "ma200": tech.get("ma200"),
+            "history_points": tech.get("history_points"),
+            "last_bar_date": tech.get("last_bar_date"),
+            "market_state": state,
+            "provider": _PROVIDER,
+            "provider_detail": source_detail,
+            "delay_seconds": _DELAY_SECONDS,
+            "as_of": observed_at,
+            "is_stale": False,
+            "cache": "miss",
+        }
+        _cache_put(_QUOTE_CACHE, ticker, {k: v for k, v in quote.items() if k != "cache"})
+        return quote
 
 
 def get_quote(symbol: str) -> dict:

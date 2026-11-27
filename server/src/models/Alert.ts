@@ -9,6 +9,7 @@ export const ALERT_TYPES = [
   'year_low_break',
   'rsi_above',
   'rsi_below',
+  'news_mention',
 ] as const;
 
 const AlertRuleSchema = new Schema(

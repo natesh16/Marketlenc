@@ -34,13 +34,21 @@ router.post(
       symbol: z.string().min(1),
       displayName: z.string().max(120).optional(),
       alertsEnabled: z.boolean().optional().default(true),
+      newsAlertsEnabled: z.boolean().optional().default(true),
     }),
   ),
   asyncHandler(async (req, res) => {
     const symbol = normalizeSymbol(req.body.symbol);
     const item = await Watchlist.findOneAndUpdate(
       { symbol },
-      { $set: { displayName: req.body.displayName ?? null, alertsEnabled: req.body.alertsEnabled }, $setOnInsert: { symbol } },
+      {
+        $set: {
+          displayName: req.body.displayName ?? null,
+          alertsEnabled: req.body.alertsEnabled,
+          newsAlertsEnabled: req.body.newsAlertsEnabled,
+        },
+        $setOnInsert: { symbol },
+      },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     ).lean();
     res.status(201).json({ item });
@@ -53,13 +61,14 @@ router.patch(
     z.object({
       displayName: z.string().max(120).nullable().optional(),
       alertsEnabled: z.boolean().optional(),
+      newsAlertsEnabled: z.boolean().optional(),
       notes: z.string().max(1000).nullable().optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
     const symbol = normalizeSymbol(req.params.symbol);
     const updates: Record<string, unknown> = {};
-    for (const key of ['displayName', 'alertsEnabled', 'notes'] as const) {
+    for (const key of ['displayName', 'alertsEnabled', 'newsAlertsEnabled', 'notes'] as const) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
     }
     const item = await Watchlist.findOneAndUpdate({ symbol }, { $set: updates }, { new: true }).lean();

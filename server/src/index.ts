@@ -1,5 +1,4 @@
 import { env } from './config/env.js';
-import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -8,7 +7,6 @@ import helmet from 'helmet';
 import compression from 'compression';
 import mongoose from 'mongoose';
 import rateLimit from 'express-rate-limit';
-import filingRoutes from './services/filings/filingRoutes.js';
 import researchRoutes from './services/research/researchRoutes.js';
 import marketRoutes from './services/market/marketRoutes.js';
 import watchlistRoutes from './services/monitoring/watchlistRoutes.js';
@@ -16,6 +14,7 @@ import alertRoutes from './services/monitoring/alertRoutes.js';
 import monitorRoutes from './services/monitoring/monitorRoutes.js';
 import configRoutes from './services/config/configRoutes.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
+import { isRateLimitExempt } from './middleware/rateLimit.js';
 import { logger } from './utils/logger.js';
 import { istNow } from './services/market/marketClock.js';
 import { pythonHealth } from './services/pythonClient.js';
@@ -91,11 +90,21 @@ app.use(
     limit: env.RATE_LIMIT_MAX,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    message: { error: { code: 'rate_limited', message: 'Too many requests' } },
+    skip: (req) => isRateLimitExempt(req.path),
+    handler: (_req, res, _next, options) => {
+      const retryAfterSeconds = Math.max(1, Math.ceil(options.windowMs / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(options.statusCode).json({
+        error: {
+          code: 'rate_limited',
+          message: 'Too many requests. Auto-refresh will resume automatically.',
+          retryAfterSeconds,
+        },
+      });
+    },
   }),
 );
 
-app.use('/api/v1/filings', filingRoutes);
 app.use('/api/v1/research', researchRoutes);
 app.use('/api/v1/market', marketRoutes);
 app.use('/api/v1/watchlist', watchlistRoutes);
@@ -118,7 +127,6 @@ app.use(notFound);
 app.use(errorHandler);
 
 async function start() {
-  await fs.mkdir(env.uploadRoot, { recursive: true });
   await mongoose.connect(env.MONGODB_URI, {
     maxPoolSize: env.MONGODB_MAX_POOL,
     serverSelectionTimeoutMS: 10_000,

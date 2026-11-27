@@ -1,36 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DayRange from '../../components/DayRange';
 import StatGrid from '../../components/StatGrid';
+import StockSearchInput from '../../components/StockSearchInput';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { useLiveQuotes } from '../../hooks/useLiveQuotes';
+import { useAlertsLive, useMarketStatus } from '../../hooks/useMarket';
 import { api } from '../../lib/api';
 import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
 import type { AlertEvent, Quote, WatchlistItem } from '../../lib/types';
-import { useMarketStatus } from '../../hooks/useMarket';
-import { useLiveQuotes } from '../../hooks/useLiveQuotes';
 
 const SUGGESTIONS = ['ITC', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK', 'SBIN'];
 
 export default function DashboardPage() {
   const [items, setItems] = useState<WatchlistItem[]>([]);
   const [events, setEvents] = useState<AlertEvent[]>([]);
-  const [filingCount, setFilingCount] = useState<number>(0);
   const [symbol, setSymbol] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const { status } = useMarketStatus();
-  const { quotes, connected, error: liveError, lastAt } = useLiveQuotes(items.map((item) => item.symbol));
+  const { quotes, connected, mode, error: liveError, lastAt, refreshNow: refreshQuotes } = useLiveQuotes(
+    items.map((item) => item.symbol),
+  );
 
   const load = useCallback(async () => {
     try {
-      const [watchlist, alerts, filings] = await Promise.all([
+      const [watchlist, alerts] = await Promise.all([
         api.get<{ items: WatchlistItem[] }>('/watchlist'),
         api.get<{ events: AlertEvent[]; unread: number }>('/alerts/events?limit=6'),
-        api.get<{ total: number }>('/filings?limit=1'),
       ]);
       setItems(watchlist.items ?? []);
       setEvents(alerts.events ?? []);
-      setFilingCount(filings.total ?? 0);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load watchlist');
@@ -39,13 +40,14 @@ export default function DashboardPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 60_000);
-    return () => clearInterval(timer);
-  }, [load]);
+  const { refresh, refreshing, lastUpdatedAt, rateLimitedUntil } = useAutoRefresh(load, {
+    intervalMs: 45_000,
+    staleAfterMs: 15_000,
+  });
+
+  useAlertsLive((newEvent) => {
+    setEvents((prev) => [newEvent, ...prev.filter((item) => item._id !== newEvent._id)].slice(0, 6));
+  });
 
   async function add(symbolToAdd?: string) {
     const candidate = (symbolToAdd ?? symbol).trim().toUpperCase();
@@ -120,7 +122,6 @@ export default function DashboardPage() {
           { label: 'Watchlist symbols', value: items.length },
           { label: 'Live quotes', value: `${liveSymbols}/${items.length}` },
           { label: 'Unread alerts', value: unread },
-          { label: 'Stored filings', value: filingCount },
           {
             label: 'Stream',
             value: connected ? 'Connected' : errorsOrIdle(liveError),
@@ -136,8 +137,27 @@ export default function DashboardPage() {
             <h2>Watchlist</h2>
             <p className="muted">Turn alert evaluation on or off per symbol. Quotes are delayed unless a licensed feed is configured.</p>
           </div>
-          <span className={`conn-pill ${connected ? 'on' : 'off'}`}>{connected ? 'SSE live' : 'Polling'}</span>
+          <div className="refresh-bar">
+            <span className={`conn-pill ${connected ? 'on' : 'off'}`}>
+              {connected ? 'SSE live' : mode === 'polling' ? 'Polling fallback' : 'Idle'}
+            </span>
+            {lastUpdatedAt && <small className="muted">Synced {relativeTime(lastUpdatedAt)}</small>}
+            <button
+              type="button"
+              className="secondary small"
+              disabled={refreshing}
+              onClick={() => {
+                void refresh();
+                void refreshQuotes();
+              }}
+            >
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
         </div>
+        {rateLimitedUntil && Date.now() < rateLimitedUntil && (
+          <p className="warn-inline">Rate limit reached; auto-refresh will resume automatically.</p>
+        )}
 
         <form
           className="inline-form"
@@ -146,11 +166,13 @@ export default function DashboardPage() {
             void add();
           }}
         >
-          <input
+          <StockSearchInput
             value={symbol}
-            onChange={(event) => setSymbol(event.target.value.toUpperCase())}
-            placeholder="Add NSE/BSE symbol (e.g. TCS)"
-            aria-label="Add symbol"
+            onChange={setSymbol}
+            onSelect={(item) => void add(item.symbol)}
+            placeholder="Search NSE/BSE stock or company (e.g. ITC, Tata)"
+            ariaLabel="Add symbol"
+            watchlistSymbols={items.map((item) => item.symbol)}
           />
           <button disabled={busy || !symbol.trim()}>Add to watchlist</button>
           <div className="chip-row">
@@ -268,11 +290,10 @@ export default function DashboardPage() {
             <li>Quotes are labelled with provider, delay and observation time.</li>
             <li>Deterministic indicators are computed outside the language model.</li>
             <li>AI agents run on demand and cite the exact supplied evidence.</li>
-            <li>Uploaded filings are injected into research only as attributed evidence.</li>
             <li>Alerts are deduplicated, cooled down and stored for audit.</li>
           </ul>
           <p className="muted small">
-            Every number on this page links back to a provider label, filing hash or deterministic calculation.
+            Every number on this page links back to a provider label or deterministic calculation.
           </p>
         </section>
       </div>

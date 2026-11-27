@@ -41,6 +41,7 @@ type CacheEntry = { at: number; quote: LiveQuote };
 
 const cache = new Map<string, CacheEntry>();
 const lastPersisted = new Map<string, number>();
+const inFlightBatches = new Map<string, Promise<Map<string, LiveQuote>>>();
 
 function baseFromProvider(symbol: unknown): string {
   return String(symbol ?? '').toUpperCase().replace(/\.(NS|BO)$/, '');
@@ -116,42 +117,65 @@ export async function getQuotes(
   }
 
   if (missing.length) {
-    try {
-      const response = await fetchQuotes(missing.map(providerSymbol));
-      const byBase = new Map<string, PythonQuote>();
-      for (const quote of response.quotes ?? []) byBase.set(baseFromProvider(quote.symbol), quote);
-      for (const symbol of missing) {
-        const upstream = byBase.get(symbol);
-        if (!upstream) {
-          const fallback = await fallbackQuotes([symbol]);
-          quotes.push(fallback.get(symbol) ?? {
-            symbol, is_stale: true, stale_reason: 'No quote returned by provider.', cache: 'none',
-          });
-          continue;
+    const batchKey = [...missing].sort().join(',');
+    let pending = inFlightBatches.get(batchKey);
+    if (!pending) {
+      pending = (async () => {
+        const fetched = new Map<string, LiveQuote>();
+        try {
+          const response = await fetchQuotes(missing.map(providerSymbol));
+          const byBase = new Map<string, PythonQuote>();
+          for (const quote of response.quotes ?? []) byBase.set(baseFromProvider(quote.symbol), quote);
+          for (const symbol of missing) {
+            const upstream = byBase.get(symbol);
+            if (!upstream) {
+              const fallback = await fallbackQuotes([symbol]);
+              fetched.set(
+                symbol,
+                fallback.get(symbol) ?? {
+                  symbol,
+                  is_stale: true,
+                  stale_reason: 'No quote returned by provider.',
+                  cache: 'none',
+                },
+              );
+              continue;
+            }
+            const quote: LiveQuote = { ...(upstream as LiveQuote), symbol, cache: 'provider' };
+            if (quote.error) {
+              const fallback = await fallbackQuotes([symbol]);
+              fetched.set(symbol, fallback.get(symbol) ?? quote);
+              continue;
+            }
+            cache.set(symbol, { at: Date.now(), quote });
+            persistQuote(quote);
+            fetched.set(symbol, quote);
+          }
+        } catch (error) {
+          logger.warn('quote_provider_failed', { symbols: missing, error: String(error) });
+          const fallback = await fallbackQuotes(missing);
+          for (const symbol of missing) {
+            fetched.set(
+              symbol,
+              fallback.get(symbol) ?? {
+                symbol,
+                is_stale: true,
+                stale_reason: error instanceof AppError ? error.message : 'Quote provider unavailable.',
+                cache: 'none',
+              },
+            );
+          }
+        } finally {
+          inFlightBatches.delete(batchKey);
         }
-        const quote: LiveQuote = { ...(upstream as LiveQuote), symbol, cache: 'provider' };
-        if (quote.error) {
-          const fallback = await fallbackQuotes([symbol]);
-          quotes.push(fallback.get(symbol) ?? quote);
-          continue;
-        }
-        cache.set(symbol, { at: Date.now(), quote });
-        persistQuote(quote);
-        quotes.push(quote);
-      }
-    } catch (error) {
-      logger.warn('quote_provider_failed', { symbols: missing, error: String(error) });
-      const fallback = await fallbackQuotes(missing);
-      for (const symbol of missing) {
-        quotes.push(
-          fallback.get(symbol) ?? {
-            symbol,
-            is_stale: true,
-            stale_reason: error instanceof AppError ? error.message : 'Quote provider unavailable.',
-            cache: 'none',
-          },
-        );
-      }
+        return fetched;
+      })();
+      inFlightBatches.set(batchKey, pending);
+    }
+    const fetchedMap = await pending;
+    for (const symbol of missing) {
+      const q = fetchedMap.get(symbol);
+      if (q) quotes.push(q);
     }
   }
 

@@ -20,7 +20,7 @@ export async function executeRun(run: Record<string, any>) {
   const runId = String(run._id);
   const started = Date.now();
   try {
-    await pushProgress(runId, 'evidence', 'done', `Evidence packet prepared from ${run.evidenceFilings?.length ?? 0} filing(s)`);
+    await pushProgress(runId, 'evidence', 'done', 'Market evidence packet prepared');
     await pushProgress(runId, 'agents', 'running', 'Running fundamental, technical, news, risk and synthesis agents');
 
     const response = await runResearch(

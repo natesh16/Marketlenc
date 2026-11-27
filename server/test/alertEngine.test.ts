@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateRule } from '../src/services/monitoring/alertEngine.js';
+import {
+  evaluateRule,
+  isRecentNews,
+  matchesNewsKeywords,
+  newsArticleDedupeKey,
+} from '../src/services/monitoring/alertEngine.js';
 import type { LiveQuote } from '../src/services/market/quoteService.js';
 
 const quote: LiveQuote = {
@@ -41,5 +46,26 @@ describe('alert rule evaluation', () => {
     for (const type of ['price_above', 'change_pct_below', 'rsi_above', 'year_low_break'] as const) {
       expect(evaluateRule({ type, params: { level: 1, thresholdPct: 1, threshold: 50 } }, empty).triggered).toBe(false);
     }
+  });
+
+  it('deduplicates news articles deterministically by symbol and normalized title', () => {
+    const a = newsArticleDedupeKey('itc', { title: 'ITC Q4 Results Beat Estimates', url: 'https://a.com' });
+    const b = newsArticleDedupeKey('ITC', { title: '  itc q4 results beat estimates ', url: 'https://b.com' });
+    const c = newsArticleDedupeKey('TCS', { title: 'ITC Q4 Results Beat Estimates', url: 'https://a.com' });
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it('filters news headlines by optional comma-separated keywords', () => {
+    expect(matchesNewsKeywords('ITC declares interim dividend', undefined)).toBe(true);
+    expect(matchesNewsKeywords('ITC declares interim dividend', 'earnings, dividend')).toBe(true);
+    expect(matchesNewsKeywords('ITC opens new factory', 'earnings, dividend')).toBe(false);
+  });
+
+  it('checks news recency within the configured window', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    expect(isRecentNews('2026-11-27T08:00:00Z', 48, now)).toBe(true);
+    expect(isRecentNews('2026-11-20T08:00:00Z', 48, now)).toBe(false);
+    expect(isRecentNews(undefined, 48, now)).toBe(true);
   });
 });

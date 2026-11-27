@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { formatTime } from '../lib/format';
 import { useAlertsLive, useMarketStatus } from '../hooks/useMarket';
+import { useToast } from './ToastContext';
 
 const stateLabel: Record<string, string> = {
   OPEN: 'Market open',
@@ -11,7 +12,14 @@ const stateLabel: Record<string, string> = {
 
 export default function Layout() {
   const { status } = useMarketStatus();
-  const { unread } = useAlertsLive();
+  const { pushToast } = useToast();
+  const { unread, connected: alertsConnected } = useAlertsLive((event) => {
+    pushToast({
+      title: event.title,
+      body: event.message,
+      tone: event.severity === 'critical' ? 'error' : event.severity === 'warning' ? 'warning' : 'info',
+    });
+  });
   const state = status?.state ?? 'CLOSED';
 
   return (
@@ -25,7 +33,6 @@ export default function Layout() {
             Watchlist
           </NavLink>
           <NavLink to="/research">Research</NavLink>
-          <NavLink to="/filings">Filings</NavLink>
           <NavLink to="/alerts">
             Alerts
             {unread > 0 && <span className="badge-count">{unread > 99 ? '99+' : unread}</span>}
@@ -35,7 +42,10 @@ export default function Layout() {
           <span className={`market-dot ${state.toLowerCase()}`} aria-hidden />
           <div>
             <strong>{stateLabel[state] ?? state}</strong>
-            <small>{status?.now_ist ? `${formatTime(status.now_ist)} IST` : 'IST'}</small>
+            <small>
+              {status?.now_ist ? `${formatTime(status.now_ist)} IST` : 'IST'}
+              {alertsConnected ? ' · Live' : ''}
+            </small>
           </div>
         </div>
       </header>

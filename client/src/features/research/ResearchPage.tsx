@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import ProgressSteps from '../../components/ProgressSteps';
+import StockSearchInput from '../../components/StockSearchInput';
 import { API_BASE, api } from '../../lib/api';
 import { formatDateTime, relativeTime } from '../../lib/format';
 import type { ResearchRun } from '../../lib/types';
@@ -150,7 +151,7 @@ export default function ResearchPage() {
             <p className="eyebrow">Evidence-first research</p>
             <h1>Run complete research</h1>
             <p className="muted">
-              Five specialist agents run on the supplied market, news and filing evidence. Documented data gaps are
+              Five specialist agents run on the supplied market and news evidence. Documented data gaps are
               preserved rather than filled in.
             </p>
           </div>
@@ -159,10 +160,10 @@ export default function ResearchPage() {
         <form className="research-form" onSubmit={start}>
           <label>
             Stock symbol
-            <input
+            <StockSearchInput
               value={input}
-              onChange={(event) => setInput(event.target.value.toUpperCase())}
-              placeholder="e.g. ITC or TCS"
+              onChange={setInput}
+              placeholder="Search stock or company (e.g. ITC, TCS)"
               required
             />
           </label>
@@ -186,7 +187,7 @@ export default function ResearchPage() {
           </div>
           <ProgressSteps progress={run?.progress} status={run?.status ?? 'queued'} />
           <p className="muted small">
-            The job continues on the server if you navigate away. Results are stored with their filing evidence.
+            The job continues on the server if you navigate away. Results are stored in the research history.
           </p>
         </section>
       )}

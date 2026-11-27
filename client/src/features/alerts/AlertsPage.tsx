@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Modal from '../../components/Modal';
+import StockSearchInput from '../../components/StockSearchInput';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { useAlertsLive } from '../../hooks/useMarket';
 import { useModal } from '../../hooks/useModal';
 import { api } from '../../lib/api';
 import { formatDateTime, relativeTime } from '../../lib/format';
 import type { AlertEvent, AlertRule, WatchlistItem } from '../../lib/types';
 
-const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string }> = [
+const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string; inputType?: 'number' | 'text'; optional?: boolean }> = [
   { value: 'price_above', label: 'Price at or above', param: 'level', placeholder: 'e.g. 450', hint: 'Absolute price level in INR' },
   { value: 'price_below', label: 'Price at or below', param: 'level', placeholder: 'e.g. 380', hint: 'Absolute price level in INR' },
   { value: 'change_pct_above', label: 'Day change above %', param: 'thresholdPct', placeholder: 'e.g. 3', hint: 'Positive intraday percentage move' },
@@ -14,6 +17,7 @@ const RULE_TYPES: Array<{ value: string; label: string; param: string; placehold
   { value: 'rsi_below', label: 'RSI-14 at or below', param: 'threshold', placeholder: 'e.g. 30', hint: 'Conventional oversold zone' },
   { value: 'year_high_break', label: 'Testing 52-week high', param: '', placeholder: '', hint: 'Price within 0.1% of the 52-week high' },
   { value: 'year_low_break', label: 'Testing 52-week low', param: '', placeholder: '', hint: 'Price within 0.1% of the 52-week low' },
+  { value: 'news_mention', label: 'Market news mention', param: 'keywords', placeholder: 'Optional: e.g. earnings, dividend', hint: 'Leave blank for any news, or enter comma-separated keywords', inputType: 'text', optional: true },
 ];
 
 const severityLabel: Record<string, string> = { info: 'Info', warning: 'Warning', critical: 'Critical' };
@@ -57,13 +61,15 @@ export default function AlertsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 45_000);
-    return () => clearInterval(timer);
-  }, [load]);
+  const { refresh, refreshing, lastUpdatedAt, rateLimitedUntil } = useAutoRefresh(load, {
+    intervalMs: 45_000,
+    staleAfterMs: 15_000,
+  });
+
+  useAlertsLive((newEvent) => {
+    setEvents((prev) => [newEvent, ...prev.filter((row) => row._id !== newEvent._id)].slice(0, 100));
+    setUnread((count) => count + 1);
+  });
 
   async function createRule(event: React.FormEvent) {
     event.preventDefault();
@@ -74,12 +80,16 @@ export default function AlertsPage() {
     }
     const params: Record<string, unknown> = {};
     if (selectedType.param) {
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric) || numeric <= 0) {
-        setError(`Enter a positive number for ${selectedType.param}.`);
-        return;
+      if (selectedType.inputType === 'text') {
+        if (value.trim()) params[selectedType.param] = value.trim();
+      } else {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric) || numeric <= 0) {
+          setError(`Enter a positive number for ${selectedType.param}.`);
+          return;
+        }
+        params[selectedType.param] = numeric;
       }
-      params[selectedType.param] = numeric;
     }
     setBusy(true);
     setError('');
@@ -147,17 +157,47 @@ export default function AlertsPage() {
     setBusy(true);
     setError('');
     try {
-      const payload = await api.post<{ checked?: number; triggered?: number; skipped?: boolean; reason?: string }>('/alerts/sweep');
+      const payload = await api.post<{ checked?: number; newsChecked?: number; triggered?: number; skipped?: boolean; reason?: string }>('/alerts/sweep');
       setNotice(
         payload.skipped
           ? `Sweep skipped: ${payload.reason ?? 'unavailable'}`
-          : `Evaluated ${payload.checked ?? 0} rule(s); ${payload.triggered ?? 0} new alert(s).`,
+          : `Evaluated ${payload.checked ?? 0} rule(s) and ${payload.newsChecked ?? 0} watchlist news feed(s); ${payload.triggered ?? 0} new alert(s).`,
       );
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not run an alert sweep');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function runNewsSweep() {
+    setBusy(true);
+    setError('');
+    try {
+      const payload = await api.post<{ checked?: number; triggered?: number; skipped?: boolean; reason?: string }>('/alerts/news-sweep');
+      setNotice(
+        payload.skipped
+          ? `News check skipped: ${payload.reason ?? 'unavailable'}`
+          : `Checked market news for ${payload.checked ?? 0} watchlist stock(s); ${payload.triggered ?? 0} new news alert(s).`,
+      );
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not check watchlist news');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleWatchlistNews(item: WatchlistItem) {
+    const next = item.newsAlertsEnabled === false;
+    try {
+      await api.patch(`/watchlist/${item.symbol}`, { newsAlertsEnabled: next });
+      setWatchlist((previous) =>
+        previous.map((row) => (row.symbol === item.symbol ? { ...row, newsAlertsEnabled: next } : row)),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update watchlist news tracking');
     }
   }
 
@@ -177,27 +217,29 @@ export default function AlertsPage() {
           </div>
           <div className="result-actions">
             <span className={`badge-count static ${unread > 0 ? 'hot' : ''}`}>{unread} unread</span>
+            {lastUpdatedAt && <small className="muted">Synced {relativeTime(lastUpdatedAt)}</small>}
+            <button className="secondary" onClick={() => void refresh()} disabled={refreshing} type="button">
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
             <button className="secondary" onClick={() => void runSweep()} disabled={busy} type="button">
               {busy ? 'Evaluating…' : 'Evaluate now'}
             </button>
           </div>
         </div>
+        {rateLimitedUntil && Date.now() < rateLimitedUntil && (
+          <p className="warn-inline">Rate limit reached; auto-refresh will resume automatically.</p>
+        )}
 
         <form className="form-grid" onSubmit={createRule}>
           <label>
             Symbol
-            <input
-              list="watchlist-symbols"
+            <StockSearchInput
               value={symbol}
-              onChange={(event) => setSymbol(event.target.value.toUpperCase())}
-              placeholder="e.g. TCS"
+              onChange={setSymbol}
+              placeholder="Search stock or company (e.g. ITC, TCS)"
               required
+              watchlistSymbols={watchlist.map((item) => item.symbol)}
             />
-            <datalist id="watchlist-symbols">
-              {watchlist.map((item) => (
-                <option key={item.symbol} value={item.symbol} />
-              ))}
-            </datalist>
           </label>
           <label>
             Condition
@@ -211,15 +253,15 @@ export default function AlertsPage() {
           </label>
           {selectedType.param && (
             <label>
-              Threshold ({selectedType.param})
+              {selectedType.inputType === 'text' ? 'Keywords' : `Threshold (${selectedType.param})`}
               <input
-                type="number"
-                step="any"
-                min="0"
+                type={selectedType.inputType ?? 'number'}
+                step={selectedType.inputType === 'text' ? undefined : 'any'}
+                min={selectedType.inputType === 'text' ? undefined : '0'}
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
                 placeholder={selectedType.placeholder}
-                required
+                required={!selectedType.optional}
               />
               <small className="muted">{selectedType.hint}</small>
             </label>
@@ -246,6 +288,55 @@ export default function AlertsPage() {
         </form>
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
+      </section>
+
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <h2>Watchlist news tracking</h2>
+            <p className="muted">
+              Automatically checks market news (Google News RSS) for stocks on your watchlist and emails your configured inbox when new headlines appear.
+            </p>
+          </div>
+          <button className="secondary" onClick={() => void runNewsSweep()} disabled={busy} type="button">
+            {busy ? 'Checking…' : 'Check news now'}
+          </button>
+        </div>
+        {watchlist.length === 0 ? (
+          <p className="muted">No stocks on your watchlist yet. Add symbols on the Watchlist page to track their news.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Watchlist alerts</th>
+                  <th>News email tracking</th>
+                </tr>
+              </thead>
+              <tbody>
+                {watchlist.map((item) => {
+                  const newsOn = item.newsAlertsEnabled !== false;
+                  return (
+                    <tr key={item._id} className={newsOn && item.alertsEnabled ? '' : 'muted-row'}>
+                      <td><strong>{item.symbol}</strong></td>
+                      <td>{item.alertsEnabled ? 'Active' : 'Paused'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`toggle ${newsOn ? 'on' : ''}`}
+                          onClick={() => void toggleWatchlistNews(item)}
+                        >
+                          {newsOn ? 'Active' : 'Paused'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="card">

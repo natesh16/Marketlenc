@@ -5,7 +5,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { ALERT_TYPES, AlertEvent, AlertRule } from '../../models/Alert.js';
 import { normalizeSymbol } from '../../utils/symbols.js';
 import { eventBus } from '../events.js';
-import { runAlertSweep } from './alertEngine.js';
+import { runAlertSweep, runWatchlistNewsSweep } from './alertEngine.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
@@ -116,7 +116,26 @@ router.post(
 router.post(
   '/sweep',
   asyncHandler(async (_req, res) => {
-    const result = await runAlertSweep({ force: true });
+    const [quotesResult, newsResult] = await Promise.all([
+      runAlertSweep({ force: true }),
+      runWatchlistNewsSweep(),
+    ]);
+    res.json({
+      ...quotesResult,
+      newsChecked: newsResult.checked ?? 0,
+      newsTriggered: newsResult.triggered ?? 0,
+      triggered: (quotesResult.triggered ?? 0) + (newsResult.triggered ?? 0),
+    });
+  }),
+);
+
+router.post(
+  '/news-sweep',
+  asyncHandler(async (req, res) => {
+    const symbol = typeof req.body?.symbol === 'string' && req.body.symbol.trim()
+      ? normalizeSymbol(req.body.symbol)
+      : undefined;
+    const result = await runWatchlistNewsSweep({ symbol });
     res.json(result);
   }),
 );

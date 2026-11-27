@@ -40,30 +40,21 @@ export interface MarketStatus {
   local?: { timeLabel: string; isoDate: string };
 }
 
+export interface StockSearchResult {
+  symbol: string;
+  name: string;
+  exchange?: string;
+  sector?: string;
+}
+
 export interface WatchlistItem {
   _id: string;
   symbol: string;
   displayName?: string | null;
   alertsEnabled: boolean;
+  newsAlertsEnabled?: boolean;
   notes?: string | null;
   createdAt: string;
-}
-
-export interface FilingSummary {
-  _id: string;
-  symbol: string;
-  filingType: 'shareholding' | 'financial-xbrl';
-  originalName: string;
-  sizeBytes: number;
-  sha256: string;
-  parserVersion?: string;
-  basis?: string;
-  reportingPeriod?: string | null;
-  status: string;
-  warnings?: string[];
-  parseMs?: number;
-  createdAt: string;
-  extractedSummary?: Record<string, unknown> | null;
 }
 
 export interface AlertRule {

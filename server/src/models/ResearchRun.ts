@@ -18,7 +18,7 @@ const ResearchRunSchema = new Schema(
     requestedRefresh: { type: Boolean, default: false },
     attempts: { type: Number, default: 0 },
     progress: { type: [ProgressSchema], default: [] },
-    evidenceFilings: [{ type: Schema.Types.ObjectId, ref: 'Filing' }],
+    evidenceFilings: [{ type: Schema.Types.ObjectId }],
     evidencePacket: { type: Schema.Types.Mixed },
     evidenceHash: { type: String, index: true },
     result: { type: Schema.Types.Mixed },

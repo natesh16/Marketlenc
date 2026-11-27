@@ -81,6 +81,38 @@ export async function fetchMarketStatus() {
   return request<Json>('/internal/market/status', {}, 8_000);
 }
 
+export interface PythonNewsItem {
+  title: string;
+  url: string;
+  published_at?: string;
+  publisher?: string;
+  source?: string;
+}
+
+export interface StockSearchResult {
+  symbol: string;
+  name: string;
+  exchange?: string;
+  sector?: string;
+}
+
+export async function searchStocks(query: string) {
+  return request<{ results: StockSearchResult[] }>(
+    `/internal/search?q=${encodeURIComponent(query)}`,
+    {},
+    8_000,
+  );
+}
+
+export async function fetchNews(symbol: string, companyName?: string) {
+  const query = companyName ? `?company_name=${encodeURIComponent(companyName)}` : '';
+  return request<{ symbol: string; news: PythonNewsItem[]; status: string }>(
+    `/internal/news/${encodeURIComponent(symbol)}${query}`,
+    {},
+    20_000,
+  );
+}
+
 export async function parseShareholding(file: { buffer: Buffer; originalname: string; mimetype: string }) {
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);

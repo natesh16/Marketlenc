@@ -6,9 +6,18 @@ import { validateQuery } from '../../middleware/validate.js';
 import { tryNormalizeSymbol, normalizeSymbol } from '../../utils/symbols.js';
 import { getCandles, getMarketStatus, getQuote, getQuotes } from '../market/quoteService.js';
 import { istNow, quoteTtlMs } from '../market/marketClock.js';
+import { searchStocks } from '../pythonClient.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
+
+router.get(
+  '/search',
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    res.json(await searchStocks(q));
+  }),
+);
 
 router.get(
   '/status',

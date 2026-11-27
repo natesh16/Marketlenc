@@ -5,7 +5,7 @@ const STEPS = ['queued', 'evidence', 'agents', 'persist', 'completed'];
 
 const LABELS: Record<string, string> = {
   queued: 'Queued',
-  evidence: 'Filing evidence',
+  evidence: 'Market evidence',
   agents: 'Research agents',
   persist: 'Persist result',
   completed: 'Completed',
