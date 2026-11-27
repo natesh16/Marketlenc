@@ -1,4 +1,5 @@
 import { env } from './config/env.js';
+import { allowedOrigins, isOriginAllowed } from './config/cors.js';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -31,9 +32,17 @@ app.use(
     contentSecurityPolicy: false,
   }),
 );
+logger.info('cors_allowlist', { allowedOrigins });
+
 app.use(
   cors({
-    origin: env.CLIENT_ORIGIN.split(',').map((item) => item.trim()),
+    origin: (origin, callback) => {
+      // Requests without an Origin header (curl, same-origin, server-to-server)
+      // are allowed; browsers always send Origin on cross-origin requests.
+      if (!origin || isOriginAllowed(origin)) return callback(null, true);
+      logger.warn('cors_rejected', { origin, allowedOrigins });
+      return callback(null, false);
+    },
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     maxAge: 86_400,
   }),

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { env } from '../../config/env.js';
+import { allowedOrigins, isOriginAllowed } from '../../config/cors.js';
 import { asyncHandler } from '../../middleware/errors.js';
 import { istNow } from '../market/marketClock.js';
 
@@ -7,12 +8,18 @@ const router = Router();
 
 router.get(
   '/status',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const requestOrigin = req.headers.origin ?? null;
     res.json({
       api: {
         version: '1.0.0',
         nodeEnv: env.NODE_ENV,
         uptimeSeconds: Math.round(process.uptime()),
+      },
+      cors: {
+        allowedOrigins,
+        requestOrigin,
+        requestOriginAllowed: requestOrigin ? isOriginAllowed(requestOrigin) : null,
       },
       ai: {
         primary: (process.env.AI_PRIMARY_PROVIDER || 'gemini').toLowerCase(),
