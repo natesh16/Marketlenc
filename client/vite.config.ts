@@ -1,11 +1,13 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const target = env.VITE_PROXY_TARGET?.trim();
 
-  if (!target) {
+  // The proxy is only used by the dev server. `vite build` (Docker/Render/Vercel)
+  // must not require it, since production builds do not proxy requests.
+  if (command === 'serve' && !target) {
     throw new Error(
       'VITE_PROXY_TARGET is not set. Add it to client/.env (see client/.env.example).',
     );
@@ -15,9 +17,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       port: 5173,
-      proxy: {
-        '/api': { target, changeOrigin: true },
-      },
+      proxy: target ? { '/api': { target, changeOrigin: true } } : undefined,
     },
     build: {
       outDir: 'dist',
