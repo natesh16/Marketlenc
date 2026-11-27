@@ -100,7 +100,13 @@ export default function ResearchPage() {
       }
     };
     source.addEventListener('run', handler as EventListener);
-    return () => source.close();
+    const pollTimer = window.setInterval(() => {
+      if (!document.hidden) void refreshRun(runId);
+    }, 5_000);
+    return () => {
+      clearInterval(pollTimer);
+      source.close();
+    };
   }, [runId, terminal]);
 
   async function refreshRun(id: string) {

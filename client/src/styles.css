@@ -186,7 +186,8 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .stat strong { display: block; margin-top: 5px; font-size: 17px; overflow-wrap: anywhere; }
 .stat-hint { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
 
-.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 18px; align-items: start; }
+.two-col > * { min-width: 0; }
 
 input, select, textarea {
   width: 100%;
@@ -300,9 +301,11 @@ tr.muted-row td { opacity: 0.6; }
 .range-labels small { font-size: 10px; color: var(--muted); }
 
 .event-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.event-list li { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+.event-list li { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.event-list li > div { min-width: 0; flex: 1; }
 .event-list li:last-child { border-bottom: 0; }
 .event-list li.read { opacity: 0.62; }
+.event-list strong, .event-list p { overflow-wrap: anywhere; word-break: break-word; }
 .event-list p { margin: 2px 0; font-size: 13px; }
 .event-list small { color: var(--muted); font-size: 11px; }
 .event-list.detailed li { padding: 12px 4px; }

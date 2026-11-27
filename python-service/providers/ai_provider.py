@@ -14,6 +14,7 @@ import time
 
 _CLIENT_LOCK = threading.Lock()
 _CLIENTS: dict[str, tuple[object, str]] = {}
+_COOLDOWN_UNTIL: dict[str, float] = {}
 _MAX_EVIDENCE_CHARS = int(os.getenv("AI_MAX_EVIDENCE_CHARS", "20000"))
 _RETRY_ATTEMPTS = max(1, int(os.getenv("AI_RETRY_ATTEMPTS", "2")))
 
@@ -37,7 +38,7 @@ def _client(provider: str):
             from groq import Groq
 
             model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b").strip()
-            client = Groq(api_key=os.environ["GROQ_API_KEY"].strip())
+            client = Groq(api_key=os.environ["GROQ_API_KEY"].strip(), max_retries=0, timeout=20.0)
         _CLIENTS[provider] = (client, model)
         return client, model
 
@@ -127,6 +128,10 @@ Evidence JSON: {bounded_evidence_json(evidence)}
         if not _configured(provider):
             errors.append(f"{provider}: API key not configured")
             continue
+        until = _COOLDOWN_UNTIL.get(provider, 0.0)
+        if time.time() < until:
+            errors.append(f"{provider}: cooling down after recent quota/config error")
+            continue
         attempted.append(provider)
         for attempt in range(1, _RETRY_ATTEMPTS + 1):
             try:
@@ -140,7 +145,15 @@ Evidence JSON: {bounded_evidence_json(evidence)}
                     "latency_ms": round((time.perf_counter() - started) * 1000, 2),
                 }
             except Exception as exc:  # noqa: BLE001 - provider isolation
-                errors.append(f"{provider} attempt {attempt}: {_redact(str(exc))}")
+                msg = str(exc)
+                errors.append(f"{provider} attempt {attempt}: {_redact(msg)}")
+                lower = msg.lower()
+                if "429" in lower or "rate limit" in lower or "too many requests" in lower:
+                    _COOLDOWN_UNTIL[provider] = time.time() + 60.0
+                    break
+                if "404" in lower or "401" in lower or "403" in lower or "not found" in lower:
+                    _COOLDOWN_UNTIL[provider] = time.time() + 300.0
+                    break
                 if attempt < _RETRY_ATTEMPTS:
                     time.sleep(0.6 * attempt)
 
