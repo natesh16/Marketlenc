@@ -58,6 +58,12 @@ export default function Layout() {
       <footer className="footer">
         <span>MarketLens · evidence-first Indian equity research</span>
         <span>Not investment advice. Market data may be delayed — check every source label.</span>
+        <span>
+          Designed &amp; developed by{' '}
+          <a href="https://natesh.online" target="_blank" rel="noreferrer">
+            natesh.online
+          </a>
+        </span>
       </footer>
     </div>
   );

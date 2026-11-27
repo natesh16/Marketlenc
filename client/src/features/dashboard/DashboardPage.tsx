@@ -7,7 +7,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { useLiveQuotes } from '../../hooks/useLiveQuotes';
 import { useAlertsLive, useMarketStatus } from '../../hooks/useMarket';
 import { api } from '../../lib/api';
-import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
+import { changeClass, formatDateTime, money, relativeTime, safeUrl, signedPercent } from '../../lib/format';
 import type { AlertEvent, Quote, WatchlistItem } from '../../lib/types';
 
 const SUGGESTIONS = ['ITC', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK', 'SBIN'];
@@ -271,16 +271,29 @@ export default function DashboardPage() {
             <p className="muted">No alerts yet. Create a rule to be notified about price, RSI or 52-week events.</p>
           ) : (
             <ul className="event-list">
-              {events.map((event) => (
-                <li key={event._id} className={event.readAt ? 'read' : ''}>
-                  <span className={`severity ${event.severity}`} />
-                  <div>
-                    <strong>{event.title}</strong>
-                    <p className="muted">{event.message}</p>
-                    <small>{relativeTime(event.createdAt)}{event.delivered ? ' · emailed' : ''}</small>
-                  </div>
-                </li>
-              ))}
+              {events.map((event) => {
+                const valueUrl = safeUrl(String((event.value as Record<string, unknown> | undefined)?.url ?? ''));
+                const match = event.message.match(/\s*—\s*(https?:\/\/\S+)\s*$/);
+                const url = valueUrl ?? (match ? safeUrl(match[1]) : null);
+                const text = match ? event.message.slice(0, match.index).trim() : event.message;
+                return (
+                  <li key={event._id} className={event.readAt ? 'read' : ''}>
+                    <span className={`severity ${event.severity}`} />
+                    <div>
+                      <strong>{event.title}</strong>
+                      <p className="muted">
+                        {text}{' '}
+                        {url && (
+                          <a href={url} target="_blank" rel="noreferrer">
+                            Read article ↗
+                          </a>
+                        )}
+                      </p>
+                      <small>{relativeTime(event.createdAt)}{event.delivered ? ' · emailed' : ''}</small>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

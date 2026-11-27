@@ -1,11 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import Modal from '../../components/Modal';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { useAlertsLive } from '../../hooks/useMarket';
-import { useModal } from '../../hooks/useModal';
 import { api } from '../../lib/api';
-import { formatDateTime, relativeTime } from '../../lib/format';
+import { formatDateTime, relativeTime, safeUrl } from '../../lib/format';
 import type { AlertEvent, AlertRule, WatchlistItem } from '../../lib/types';
 
 const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string; inputType?: 'number' | 'text'; optional?: boolean }> = [
@@ -31,7 +29,6 @@ export default function AlertsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const { modal, open, close } = useModal();
 
   const [symbol, setSymbol] = useState('');
   const [type, setType] = useState('price_above');
@@ -277,13 +274,12 @@ export default function AlertsPage() {
             />
             <small className="muted">Minimum gap between repeat alerts for this rule.</small>
           </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={notifyEmail} onChange={(event) => setNotifyEmail(event.target.checked)} />
-            Send an email when this rule fires
-          </label>
-          <div className="form-actions">
+          <div className="form-footer">
+            <label className="checkbox">
+              <input type="checkbox" checked={notifyEmail} onChange={(event) => setNotifyEmail(event.target.checked)} />
+              Send an email when this rule fires
+            </label>
             <button disabled={busy}>{busy ? 'Saving…' : 'Create alert rule'}</button>
-            <small className="muted">{selectedType.hint}</small>
           </div>
         </form>
         {error && <p className="error">{error}</p>}
@@ -422,38 +418,45 @@ export default function AlertsPage() {
           <p className="muted">No alert events yet.</p>
         ) : (
           <ul className="event-list detailed">
-            {visibleEvents.map((event) => (
-              <li key={event._id} className={event.readAt ? 'read' : ''}>
-                <span className={`severity ${event.severity}`} aria-label={severityLabel[event.severity] ?? event.severity} />
-                <div>
-                  <strong>{event.title}</strong>
-                  <p>{event.message}</p>
-                  <small className="muted">
-                    {formatDateTime(event.createdAt)} · {severityLabel[event.severity] ?? event.severity} ·{' '}
-                    {event.delivered ? `emailed (${event.deliveryNote ?? 'delivered'})` : event.deliveryNote ?? 'not emailed'}
-                  </small>
-                  <div className="inline-actions">
-                    {!event.readAt && (
-                      <button className="text-button" onClick={() => void markRead(event)} type="button">
-                        Mark read
-                      </button>
-                    )}
-                    <button
-                      className="text-button"
-                      onClick={() => open(event.title, event.value ?? event.message, formatDateTime(event.createdAt))}
-                      type="button"
-                    >
-                      View context
-                    </button>
+            {visibleEvents.map((event) => {
+              const { text, url } = splitAlertMessage(event);
+              return (
+                <li key={event._id} className={event.readAt ? 'read' : ''}>
+                  <span className={`severity ${event.severity}`} aria-label={severityLabel[event.severity] ?? event.severity} />
+                  <div>
+                    <strong>{event.title}</strong>
+                    <p>{text}</p>
+                    <small className="muted">
+                      {formatDateTime(event.createdAt)} · {severityLabel[event.severity] ?? event.severity} ·{' '}
+                      {event.delivered ? `emailed (${event.deliveryNote ?? 'delivered'})` : event.deliveryNote ?? 'not emailed'}
+                    </small>
+                    <div className="inline-actions">
+                      {url && (
+                        <a className="text-link" href={url} target="_blank" rel="noreferrer">
+                          Read article ↗
+                        </a>
+                      )}
+                      {!event.readAt && (
+                        <button className="text-button" onClick={() => void markRead(event)} type="button">
+                          Mark read
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
-
-      <Modal data={modal} onClose={close} />
     </div>
   );
+}
+
+function splitAlertMessage(event: AlertEvent): { text: string; url: string | null } {
+  const valueUrl = safeUrl(String((event.value as Record<string, unknown> | undefined)?.url ?? ''));
+  const match = event.message.match(/\s*—\s*(https?:\/\/\S+)\s*$/);
+  const inlineUrl = match ? safeUrl(match[1]) : null;
+  const text = match ? event.message.slice(0, match.index).trim() : event.message;
+  return { text, url: valueUrl ?? inlineUrl };
 }
