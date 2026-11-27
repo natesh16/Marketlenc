@@ -1,135 +1,881 @@
-## 1. What I inspected
+# MASTER DEVELOPMENT PROMPT
+# MarketLens – Complete Fundamental Stock Analysis Module
 
-I read the whole runnable surface: `client/src/app/App.tsx`, `server/src/index.ts` + both route files + `models/Filing.ts`, `python-service/app/*`, `orchestrator.py`, all 5 agents, `providers/market_data.py`, `free_research_sources.py`, `ai_provider.py`, `india_official.py` (parse/persistence parts), plus `docs/`, `docker-compose.yml`, `.env.example` and the `legacy-v24` reference (which still contains monitoring, email and PDF features).
+## 1. Project Objective
 
-## 2. How the application works today
+Upgrade the existing stock analysis application by implementing a comprehensive **Fundamental Stock Analysis Module** focused on Indian stock market companies listed on NSE and BSE.
 
-Three tiers, two real features (research + filing upload), one shared Mongo store.
+The objective is to transform the application into an intelligent stock research platform capable of extracting, processing, validating, analyzing, and presenting company financial information.
 
-```
-React (App.tsx, one 16 KB page)
-   │  fetch http://localhost:5000/api/v1   (hardcoded)
-   ▼
-Express (index.ts, 2 routers)
-   ├── /filings/*  → multer → SHA-256 → dedupe → save bytes to disk
-   │                  → forward to FastAPI parser → store parsed JSON in Mongo
-   └── /research/:symbol → proxy (180 s timeout) → FastAPI
-                                   │
-                                   ▼
-                    FastAPI (app/main.py, app/research.py)
-                      ├─ /internal/parse/*   (V24 parsers)
-                      └─ /internal/research/{symbol} → orchestrator.py
-                                                      │
-                        fetch_market_pack() ── yfinance 1y DAILY bars, info,
-                        │                      3 annual + 12 quarterly statements,
-                        │                      dividends, holders, AMFI, NSE PE,
-                        │                      Google News RSS (7d), Fincrux/Stoxim
-                        ▼
-                      5 sequential LLM calls (fundamental → technical → news
-                      → risk → synthesis), each with a fresh Gemini/Groq client
-```
+The module must support:
 
-**Research flow reality check**
-- `market.price` is the **last daily close**, and `change_pct` is last close vs. previous close. No intraday bar, no tick, no last-trade timestamp anywhere.
-- Indicators (MA50/MA200/RSI-14) are recomputed from 1-year daily closes on every request.
-- One HTTP request does *all* of it: ~4–8 provider calls + 5 LLM round-trips, no cache, no progress, no partial results. UI just shows "Fetching data and analysing…".
-- `refresh: true` is sent by Express but **ignored** — `complete_research()` in `app/research.py` has no body parameter (`ResearchRequest` is declared but dead).
-- `source_links` are hardcoded in Express; `uploaded_filings` is metadata only.
+- Company financial statement analysis.
+- Three-year historical financial analysis.
+- Quarterly financial performance analysis.
+- Fundamental financial ratio calculations.
+- Shareholding pattern analysis.
+- Promoter, FII, DII and retail investor tracking.
+- XBRL/XML financial filing extraction.
+- Company valuation analysis.
+- Financial health assessment.
+- Risk identification.
+- Fundamental scoring.
+- Automated research reports.
 
-**Upload flow reality check**
-- Bytes → disk, metadata + full `extracted` payload → `Filing.extracted` (Mixed).
-- **Critical gap:** MERN uploads never reach the AI. `market_data.py` reads official filings via `providers/persistence.py`, which reads Supabase or a Python **in-process dict**. Express writes to **Mongo** and never calls `save_filing()`/`save_financial_filing()`. So `official_financial_filings` and promoter/DII/FII from uploaded filings are always empty in research, exactly as the Phase 2D note admits.
+The application should prioritize growth investing and help identify fundamentally strong Indian companies using verifiable financial information.
 
-**What is *not* real-time at all**
-- No watchlist, no monitoring endpoint, no scheduler, no alerts, no streaming. `fetch_monitoring_snapshot()` already exists in `python-service/providers/free_research_sources.py` but **nothing calls it** — V24's monitoring/direction-agent/email features were left behind, and `docs/API_CONTRACT.md` still advertises routes that don't exist.
+---
 
-## 3. Findings that block real-time stock analysis
+## 2. First Task – Analyze the Existing Application
 
-| # | Finding | Impact | Where |
-|---|---|---|---|
-| 1 | Daily-close-only market data; no intraday/quote path | "Real-time" is impossible today | `market_data.py:78,93-99,299` |
-| 2 | Synchronous 5-agent run in one request, 180 s cap | Slow, times out, no retry/resume | `orchestrator.py`, `researchRoutes.ts:6` |
-| 3 | No caching of market pack / AI responses | Every click re-pays provider + LLM quota | `ai_provider.py`, `market_data.py` |
-| 4 | Uploaded filings never injected into AI evidence | Research ignores the user's own filings | `persistence.py` vs Mongo |
-| 5 | No jobs/scheduler; Redis + BullMQ declared but unused | No background monitoring, no alerts | `docker-compose.yml` (`profiles: jobs`) |
-| 6 | No SSE/WebSocket, no client polling | UI only updates when the user clicks | `App.tsx` |
-| 7 | No research persistence (`research_runs` model absent) | No history, diffing, or audit | `DATA_MODEL.md` vs `server/src/models` |
-| 8 | No market clock / `as_of` / delay disclosure in UI | Users may read delayed data as live | `App.tsx:77` |
-| 9 | No rate limiting, validation, central error handler, logging | Multer/parser errors return HTML 500s; LLM endpoints unbounded | `server/src/index.ts` (deps installed but unused) |
-| 10 | `useEffect` refetch on every keystroke, no debounce/abort | Request storm + stale-response races | `App.tsx:36` |
-| 11 | Hardcoded API base, one monolithic component, no routing/charts (deps installed, unused) | Not deployable, not extensible | `App.tsx:3` |
-| 12 | Full XBRL `extracted` blob in one Mongo doc; unbounded facts | 16 MB doc ceiling, slow reads | `models/Filing.ts:13` |
-| 13 | Filings are not fed into provider fallbacks; NSE/BSE scrapes are unretried/unbounded | Fragile, silent stale data | `india_official.py`, `market_data.py` |
-| 14 | Prompt evidence silently truncated at 18 000 chars mid-JSON | Agent may lose the very facts it needs | `ai_provider.py:14` |
+Before writing or modifying code:
 
-## 4. Target design for real-time
+1. Inspect the complete existing project structure.
+2. Identify the current frontend and backend architecture.
+3. Inspect existing database models and schemas.
+4. Identify existing stock analysis, news analysis, research and scoring modules.
+5. Inspect existing APIs and external data integrations.
+6. Identify reusable services, controllers, utilities and components.
+7. Review authentication, authorization and existing workflows.
+8. Identify existing financial data extraction capabilities.
+9. Check existing dependencies and environment configurations.
 
-**Rule 1 — separate the "fast loop" from the "slow loop".**
-Fast loop = quotes/candles/deterministic signals every 5–30 s. Slow loop = LLM research, triggered by *events* or explicit user request. Never call an LLM per tick.
+Create an implementation plan before modifying the application.
 
-**Rule 2 — one honest freshness contract** on every payload: `as_of`, `provider`, `delay_seconds`, `market_state` (`PRE_OPEN|OPEN|CLOSED|HOLIDAY`), `is_stale`. The UI must show "Delayed 15 min · Yahoo" rather than implying live.
+### Important development rules
 
-```
-Broker WS / vendor REST / Yahoo intraday
-        │
-  Python quote ingest (providers/quotes.py)  →  Redis: latest:{SYM}, candles:{SYM}:1m
-        │                                              │
-  FastAPI /internal/quotes, /internal/candles          │
-        │                                              │
-  Express  /api/v1/quotes   /api/v1/stream/quotes (SSE)◄┘
-        │
-  React useLiveQuotes() — EventSource, polling fallback, reconnect backoff
-```
+- Do not recreate the existing application.
+- Do not replace the existing architecture unnecessarily.
+- Do not duplicate existing functionality.
+- Reuse existing database connections and authentication.
+- Maintain compatibility with existing modules.
+- Do not break existing APIs.
+- Implement features using modular architecture.
+- Avoid unnecessary paid APIs and subscriptions.
+- Prioritize free and official data sources.
+- Do not use mock financial data in production functionality.
 
-Practical source tiers (India-specific):
-- **Tier 0 (free, now):** Yahoo `1m/5m` intraday polled every 30–60 s in market hours — ~15-min delayed, unofficial, honest label.
-- **Tier 1 (true real-time, low cost):** broker WebSocket — Kite Connect, Fyers, Dhan, Upstox SmartAPI (needs an account; Kite has a monthly fee).
-- **Tier 2:** licensed NSE/BSE vendor feed (NSE Data & Analytics / BSE).
+---
 
-## 5. Phased plan
+## 3. Company Information Module
 
-**Phase R0 — Foundation & freshness contract (2–3 days)**
-- Server: `config/` + zod schemas, central error middleware, request IDs, pino logs, `express-rate-limit` on research, `/ready` also checks FastAPI, env-driven CORS/limits.
-- Client: Vite proxy + `API_BASE` env, split `App.tsx` into `features/{research,filings,watchlist}`, add `react-router`, typed API client, debounce + `AbortController`, `%` formatting, market clock (IST) and `as_of` badges.
-- Mongo models: `ResearchRun`, `Watchlist`, `QuoteSnapshot`, `AlertRule`, `AlertEvent`, `NewsItem`.
-- Python: per-provider timeouts, retries/backoff, timing logs, TTL cache keyed by symbol+market state.
-- **Acceptance:** same features, builds clean, no keystroke request storm, errors are JSON.
+Develop a company research module that identifies and stores the following information:
 
-**Phase R1 — Live quotes + watchlist (4–6 days) — the actual "real time"**
-- `providers/quotes.py`: `QuoteAdapter` interface + Yahoo intraday adapter; Redis `latest:{sym}` + 1-min candle aggregation.
-- FastAPI: `/internal/quotes`, `/internal/candles`, optional `/internal/stream`.
-- Express: `GET /api/v1/quotes`, `GET /api/v1/stream/quotes` (SSE fan-out), watchlist CRUD.
-- React: watchlist grid with live price, day %, sparkline (recharts is already a dependency), connection dot, auto-pause outside 09:15–15:30 IST, reconnect with backoff, polling fallback.
-- **Acceptance:** during market hours the watchlist updates ≤10 s; stale/delayed state is explicit; SSE failure degrades silently to polling.
+- Company name.
+- NSE trading symbol.
+- BSE scrip code.
+- ISIN.
+- Industry.
+- Sector.
+- Business description.
+- Market capitalization.
+- Stock classification.
+- Current market price.
+- Face value.
+- Total outstanding shares.
+- 52-week high.
+- 52-week low.
+- Listing information.
 
-**Phase R2 — Async research + signal engine (5–7 days)**
-- `POST /research/:symbol` → `202 {runId}`; BullMQ worker runs the pipeline; `GET /runs/:id` + SSE progress; results persisted with evidence IDs.
-- Parallelize fundamental/technical/news, then risk, then synthesis; reuse one AI client; add token/step budget and cost logging.
-- Cache market pack: 30 s when market open, 1 h when closed.
-- **Evidence bridge fix:** Express assembles the evidence packet (selected filings, contexts, SHA-256, basis) and passes it into FastAPI — Python stops reading Supabase/in-memory.
-- Deterministic signal engine: 1d/5d %, MA50/200 position & cross, RSI zones, volume z-score, 52w break, gap — recomputed on live candles, written as `QuoteSnapshot`/`SignalSnapshot`, diffed against previous to emit events.
-- **Acceptance:** identical re-run costs zero LLM calls (evidence-hash cache); a research run survives Express restart; uploaded filings appear in agent evidence.
+### Market capitalization classification
 
-**Phase R3 — Alerts & monitoring (4–6 days)**
-- Rule types: price move %, intraday high/low break, 52w break, RSI cross, MA cross, volume spike, new filing/announcement, new headline.
-- Dedupe keys + cooldowns + quiet hours; in-app notification centre; Resend email (env vars already exist); optional Telegram/webhook.
-- Scheduler: monitor sweep every 1–5 min during market hours; news every 15 min; filing watcher hourly; fundamentals daily after close.
-- **Acceptance:** alert fires once, end-to-end within one sweep, and links to the triggering evidence.
+Classify companies into:
 
-**Phase R4 — True real-time feed + scale (1–2 weeks)**
-- Broker/vendor WebSocket adapter, Redis pub/sub, multi-worker with backpressure, heartbeat/reconnect, load test 50–200 symbols.
-- Intraday charts (1m/5m/15m), VWAP; keep every computed indicator out of the LLM.
-- Prometheus metrics: provider latency/error rate, quote staleness age, LLM spend, job lag.
+- Large Cap.
+- Mid Cap.
+- Small Cap.
 
-**Phase R5 — Trust, compliance, ops (ongoing)**
-- Auth + per-user watchlists, audit trail, retention/backup, CI (typecheck + vitest + pytest + Playwright), runbooks.
-- Data-licence attribution, "not investment advice", and no claim of exchange-real-time without a licensed feed.
+Use the applicable AMFI/SEBI market-cap classification methodology and current official classification data rather than arbitrary fixed thresholds.
 
-**Quick wins for this week:** fix the keystroke refetch, env-based API base, `%` formatting + `as_of` display, `/ready` checking Python, JSON error handler, 429 on research, cache the market pack for 60 s, and wire `fetch_monitoring_snapshot()` into a single `POST /api/v1/monitor/check` so watchlist value exists before the full job system lands.
+---
 
-## 6. Two decisions I need from you
+## 4. Financial Statements Extraction Module
 
-1. **Which data tier do you want to build against?** Free Yahoo intraday (fast to ship, ~15-min delayed, must be labelled) or a broker API such as Kite/Fyers/Dhan (true real-time, needs an account/key)?
-2. **Is the first milestone "live watchlist + alerts" (recommended) or "faster/deeper research runs"?**
+Develop a financial extraction engine capable of extracting financial information from official NSE/BSE company filings.
 
-Tell me which, and whether you want this written as a plan document under `C:\Users\ELCOT\.opencode\plan` — I can save it there. I can't implement the changes in Plan mode; switch me to Build/Code and I'll start with Phase R0.
+### Required financial statements
+
+#### A. Profit and Loss Statement
+
+Extract:
+
+- Revenue from Operations.
+- Other Income.
+- Total Revenue.
+- Cost of Materials.
+- Employee Expenses.
+- Finance Costs.
+- Depreciation and Amortization.
+- Other Expenses.
+- Total Expenses.
+- Operating Profit.
+- EBITDA.
+- EBIT.
+- Profit Before Tax.
+- Tax Expenses.
+- Profit After Tax.
+- Net Profit.
+- Basic EPS.
+- Diluted EPS.
+
+#### B. Balance Sheet
+
+Extract:
+
+- Total Assets.
+- Current Assets.
+- Non-Current Assets.
+- Fixed Assets.
+- Investments.
+- Inventory.
+- Trade Receivables.
+- Cash and Cash Equivalents.
+- Share Capital.
+- Reserves and Surplus.
+- Shareholders' Equity.
+- Current Liabilities.
+- Non-Current Liabilities.
+- Short-Term Borrowings.
+- Long-Term Borrowings.
+- Total Debt.
+- Total Liabilities.
+
+#### C. Cash Flow Statement
+
+Extract:
+
+- Cash Flow from Operating Activities.
+- Cash Flow from Investing Activities.
+- Cash Flow from Financing Activities.
+- Capital Expenditure.
+- Free Cash Flow.
+- Net Change in Cash.
+
+### Reporting periods
+
+Support:
+
+- Quarterly.
+- Half-yearly.
+- Annual.
+- Previous three financial years.
+- Historical financial comparisons.
+
+Preserve the reporting period, filing date, currency, units and accounting basis for every extracted value.
+
+---
+
+## 5. XBRL / XML Extraction Engine
+
+Implement a reusable XBRL extraction service.
+
+### Supported input formats
+
+- XBRL.
+- XML.
+- ZIP containing XBRL/XML files.
+- Official filing documents where structured data is available.
+
+### Processing workflow
+
+1. Fetch or upload the official filing.
+2. Validate file format.
+3. Extract ZIP contents when required.
+4. Parse XML/XBRL tags.
+5. Identify financial concepts and contexts.
+6. Extract financial values.
+7. Identify reporting periods.
+8. Identify units and currencies.
+9. Identify consolidated or standalone statements.
+10. Normalize financial concepts.
+11. Validate extracted information.
+12. Store structured financial records.
+13. Make the data available to the fundamental analysis engine.
+
+### Extraction requirements
+
+- Handle different XBRL tag names.
+- Support different reporting formats.
+- Map equivalent financial concepts.
+- Handle negative values.
+- Handle missing values.
+- Handle decimal and unit conversions.
+- Handle duplicate filings.
+- Support amended and revised filings.
+- Maintain original filing references.
+
+Do not assume that all companies use identical XBRL structures.
+
+Create a configurable concept-mapping system rather than hardcoding a single company's filing format.
+
+---
+
+## 6. Fundamental Financial Ratio Engine
+
+Implement a centralized ratio calculation service.
+
+Calculate the following ratios.
+
+### Growth ratios
+
+- Revenue Growth YoY.
+- Quarterly Revenue Growth.
+- Net Profit Growth.
+- EPS Growth.
+- Operating Profit Growth.
+- Net Worth Growth.
+
+### Profitability ratios
+
+- Operating Profit Margin.
+- EBITDA Margin.
+- Net Profit Margin.
+- Return on Equity (ROE).
+- Return on Capital Employed (ROCE).
+- Return on Assets (ROA).
+
+### Valuation ratios
+
+- Price-to-Earnings (P/E).
+- Price-to-Book (P/B).
+- Earnings Yield.
+- Market Cap to Sales.
+- EV/EBITDA, when enterprise value data is available.
+
+### Financial health ratios
+
+- Debt-to-Equity.
+- Current Ratio.
+- Quick Ratio.
+- Interest Coverage Ratio.
+- Total Debt.
+- Net Debt.
+- Debt-to-EBITDA.
+
+### Efficiency ratios
+
+- Asset Turnover.
+- Inventory Turnover, where applicable.
+- Receivables Turnover, where applicable.
+
+### Cash flow analysis
+
+- Operating Cash Flow.
+- Free Cash Flow.
+- Operating Cash Flow / Net Profit.
+- Capital Expenditure.
+- Cash Flow Growth.
+
+### Calculation rules
+
+Use appropriate formulas and average balance-sheet values wherever required.
+
+Examples:
+
+Revenue Growth:
+
+(Current Revenue - Previous Revenue) / Previous Revenue × 100
+
+Net Profit Margin:
+
+(Net Profit / Revenue) × 100
+
+ROE:
+
+(Net Profit / Average Shareholders' Equity) × 100
+
+ROCE:
+
+(EBIT / Average Capital Employed) × 100
+
+Debt-to-Equity:
+
+Total Debt / Shareholders' Equity
+
+Current Ratio:
+
+Current Assets / Current Liabilities
+
+Interest Coverage:
+
+EBIT / Finance Costs
+
+Free Cash Flow:
+
+Operating Cash Flow - Capital Expenditure
+
+### Validation
+
+- Prevent division by zero.
+- Handle negative earnings.
+- Handle negative equity.
+- Distinguish unavailable values from zero.
+- Avoid calculating ratios from mismatched periods.
+- Clearly identify ratios based on consolidated or standalone financials.
+- Store formula versions and calculation timestamps.
+
+---
+
+## 7. Shareholding Pattern Extraction Module
+
+Develop a complete shareholding analysis module.
+
+### Shareholder categories
+
+Extract:
+
+1. Promoter and Promoter Group.
+2. Foreign Institutional Investors (FII/FPI).
+3. Domestic Institutional Investors (DII).
+4. Mutual Funds.
+5. Insurance Companies.
+6. Banks and Financial Institutions.
+7. Other Institutional Investors.
+8. Public Shareholders.
+9. Retail Individual Investors, where separately disclosed.
+10. Other Shareholders.
+
+### Promoter analysis
+
+Track:
+
+- Promoter holding percentage.
+- Previous quarter promoter holding.
+- Quarterly change.
+- Historical holding trend.
+- Promoter pledged shares.
+- Percentage of promoter holding pledged.
+
+### FII analysis
+
+Track:
+
+- Current FII/FPI holding.
+- Previous quarter holding.
+- Quarterly percentage change.
+- Historical institutional investment trend.
+
+### DII analysis
+
+Track:
+
+- Current DII holding.
+- Previous quarter holding.
+- Mutual fund holding.
+- Insurance company holding.
+- Institutional investment changes.
+
+### Shareholding comparison
+
+Generate:
+
+- Current quarter vs previous quarter.
+- Current year vs previous year.
+- Four-quarter historical trend.
+- Promoter vs institutional vs public holding.
+
+Extract official disclosed categories and do not invent classifications or infer missing percentages.
+
+---
+
+## 8. Three-Year Financial Performance Analysis
+
+Implement historical financial performance analysis for at least three completed financial years, with additional available periods retained.
+
+Compare:
+
+- Revenue.
+- Operating Profit.
+- EBITDA.
+- Net Profit.
+- EPS.
+- ROE.
+- ROCE.
+- Debt.
+- Net Worth.
+- Operating Cash Flow.
+- Profit Margins.
+
+### Identify business performance trends
+
+- Consistent revenue growth.
+- Consistent profit growth.
+- Improving profitability.
+- Declining profitability.
+- Increasing debt.
+- Improving cash generation.
+- Declining cash generation.
+- EPS growth consistency.
+- Financial performance volatility.
+
+Generate charts for historical comparisons.
+
+---
+
+## 9. Fundamental Scoring Engine
+
+Create an explainable fundamental scoring engine.
+
+Suggested initial scoring model:
+
+| Category | Weight |
+|---|---:|
+| Revenue Growth | 15 |
+| Profit Growth | 15 |
+| Profitability | 20 |
+| Financial Health | 20 |
+| Cash Flow | 10 |
+| Shareholding Trends | 10 |
+| Valuation | 10 |
+| Total | 100 |
+
+### Assessment categories
+
+- 80–100: Strong Fundamentals.
+- 65–79: Good Fundamentals.
+- 50–64: Moderate Fundamentals.
+- 35–49: Weak Fundamentals.
+- Below 35: High Fundamental Risk.
+
+These are initial configurable thresholds, not guaranteed investment-quality classifications.
+
+### Scoring requirements
+
+- Calculate scores using actual financial data.
+- Explain why points were awarded or deducted.
+- Penalize deteriorating financial conditions.
+- Avoid rewarding missing data.
+- Handle sector-specific differences.
+- Avoid treating negative earnings as positive valuation signals.
+- Display data completeness.
+- Allow future sector-specific scoring models.
+
+The scoring engine must be rule-based and explainable. AI can generate commentary but must not fabricate financial figures or silently modify scores.
+
+---
+
+## 10. Fundamental Risk Assessment
+
+Identify potential financial warning signals:
+
+- Declining revenue.
+- Declining net profit.
+- Negative operating cash flow.
+- High debt-to-equity.
+- Declining ROE.
+- Declining ROCE.
+- Increasing finance costs.
+- Poor interest coverage.
+- High promoter pledging.
+- Significant promoter holding reduction.
+- Persistent negative earnings.
+- Weak liquidity.
+- Profit growth unsupported by operating cash flow.
+
+Classify risk levels:
+
+- Low Risk.
+- Moderate Risk.
+- High Risk.
+- Critical Risk.
+
+Every risk must include the supporting financial metric, reporting period and reason.
+
+---
+
+## 11. Fundamental Analysis Dashboard
+
+Build a professional financial research dashboard consistent with the existing application design system.
+
+### Main dashboard sections
+
+1. Company Overview.
+2. Financial Health.
+3. Revenue and Profit Growth.
+4. Profitability Ratios.
+5. Valuation Analysis.
+6. Balance Sheet Analysis.
+7. Cash Flow Analysis.
+8. Shareholding Pattern.
+9. Promoter Analysis.
+10. FII/DII Analysis.
+11. Fundamental Score.
+12. Risk Assessment.
+13. Historical Financial Performance.
+
+### Required visualizations
+
+- Revenue growth line chart.
+- Net profit growth chart.
+- EPS historical chart.
+- ROE and ROCE comparison.
+- Debt-to-equity trend.
+- Operating cash flow chart.
+- Shareholding distribution pie chart.
+- Promoter holding trend.
+- FII/DII holding trend.
+- Fundamental score visualization.
+
+### Dashboard controls
+
+- Company search.
+- NSE/BSE filter.
+- Financial year filter.
+- Quarterly/annual toggle.
+- Consolidated/standalone toggle.
+- Historical comparison.
+- Data source information.
+- Last updated timestamp.
+
+Make the dashboard responsive for desktop, tablet and mobile.
+
+---
+
+## 12. Fundamental Research Report Generator
+
+Create a report generator that produces:
+
+### Company Research Report
+
+1. Company Overview.
+2. Business and Industry Information.
+3. Three-Year Financial Summary.
+4. Quarterly Financial Results.
+5. Financial Ratio Analysis.
+6. Shareholding Pattern.
+7. Promoter Holding Analysis.
+8. FII/DII Investment Trends.
+9. Valuation Analysis.
+10. Fundamental Strengths.
+11. Financial Weaknesses.
+12. Risk Assessment.
+13. Fundamental Score.
+14. Data Sources and Filing References.
+
+### Export formats
+
+- PDF.
+- Excel (XLSX).
+- CSV.
+
+Reports must include reporting dates, units, accounting basis and data source references.
+
+---
+
+## 13. Backend Architecture
+
+Implement the module using the existing backend architecture.
+
+Suggested modular structure:
+
+fundamental-analysis/
+- models/
+  - CompanyFinancial.js
+  - FinancialStatement.js
+  - FinancialRatio.js
+  - ShareholdingPattern.js
+  - XbrlFiling.js
+  - FundamentalScore.js
+  - FundamentalReport.js
+
+- controllers/
+  - companyController.js
+  - financialController.js
+  - shareholdingController.js
+  - fundamentalController.js
+  - reportController.js
+
+- services/
+  - CompanyResearchService.js
+  - XbrlExtractionService.js
+  - FinancialNormalizationService.js
+  - FinancialRatioService.js
+  - ShareholdingExtractionService.js
+  - HistoricalAnalysisService.js
+  - FundamentalScoringService.js
+  - FundamentalRiskService.js
+  - FundamentalReportService.js
+
+- routes/
+  - fundamentalRoutes.js
+
+- utils/
+  - financialCalculations.js
+  - financialValidators.js
+  - xbrlConceptMapper.js
+  - periodNormalizer.js
+
+Adapt these names and locations to the existing repository instead of creating unnecessary duplicate folders.
+
+### API endpoints
+
+Implement or adapt endpoints for:
+
+GET /api/fundamental/company/:symbol
+
+GET /api/fundamental/:symbol/financial-statements
+
+GET /api/fundamental/:symbol/financial-ratios
+
+GET /api/fundamental/:symbol/shareholding
+
+GET /api/fundamental/:symbol/historical-analysis
+
+GET /api/fundamental/:symbol/score
+
+GET /api/fundamental/:symbol/risk-analysis
+
+GET /api/fundamental/:symbol/dashboard
+
+POST /api/fundamental/filings/upload
+
+POST /api/fundamental/:symbol/extract-xbrl
+
+POST /api/fundamental/:symbol/analyze
+
+POST /api/fundamental/:symbol/generate-report
+
+Use existing route conventions and authentication middleware.
+
+---
+
+## 14. MongoDB Data Architecture
+
+Create or adapt collections:
+
+- companies
+- financial_statements
+- financial_metrics
+- financial_ratios
+- shareholding_patterns
+- shareholding_history
+- xbrl_filings
+- fundamental_analysis
+- fundamental_scores
+- analysis_reports
+
+### Database requirements
+
+- Use appropriate ObjectId references.
+- Create compound indexes for company, financial year and reporting period.
+- Prevent duplicate filing records.
+- Maintain historical financial data.
+- Maintain source filing references.
+- Support incremental updates.
+- Track extraction and validation status.
+- Store calculation version information.
+
+Do not overwrite historical financial records when a new quarter arrives.
+
+---
+
+## 15. Data Sources and Integration
+
+Prioritize:
+
+1. NSE official corporate filings.
+2. BSE official corporate filings.
+3. Official XBRL/XML documents.
+4. Official company financial statements.
+5. Official shareholding disclosures.
+
+External financial data providers may be integrated as optional sources only when legally accessible and available under suitable free usage terms.
+
+### Data-source rules
+
+- Respect API terms and website access policies.
+- Do not bypass authentication or anti-bot restrictions.
+- Do not assume free API access where it is not offered.
+- Track the source and retrieval timestamp.
+- Support manual filing uploads when automatic retrieval is unavailable.
+- Never fabricate missing market or financial data.
+
+---
+
+## 16. Integration With Existing MarketLens Modules
+
+Integrate fundamental analysis with existing application features.
+
+### Technical Analysis
+
+Combine fundamental metrics with existing technical indicators.
+
+### News Analysis
+
+Connect company news and announcements with financial performance.
+
+### Company Research Agent
+
+Allow the research agent to use verified fundamental data.
+
+### Stock Recommendation Engine
+
+Use fundamental scores as one input to the existing research and ranking system.
+
+Do not replace the existing technical analysis or news analysis logic.
+
+Provide separate scores for:
+
+- Fundamental Analysis.
+- Technical Analysis.
+- News and Sentiment Analysis.
+- Overall Research Assessment.
+
+Clearly explain that research scores are analytical indicators, not guaranteed returns or personalized investment advice.
+
+---
+
+## 17. Testing and Validation
+
+Create comprehensive tests for:
+
+### Financial extraction
+
+- Valid XBRL files.
+- Invalid XBRL files.
+- Missing financial tags.
+- Duplicate filings.
+- Revised filings.
+- Different reporting periods.
+
+### Financial calculations
+
+- Revenue growth.
+- Profit growth.
+- EPS growth.
+- ROE.
+- ROCE.
+- P/E.
+- Debt-to-equity.
+- Current ratio.
+- Free cash flow.
+
+### Shareholding analysis
+
+- Promoter holding.
+- FII/FPI changes.
+- DII changes.
+- Pledged shares.
+- Historical quarterly comparisons.
+
+### Application testing
+
+- API functionality.
+- Database persistence.
+- Authentication and authorization.
+- Frontend rendering.
+- Historical data retrieval.
+- Report exports.
+- Existing module compatibility.
+
+Use actual official filing samples or clearly labeled synthetic fixtures for automated tests. Never present synthetic fixtures as actual company financial data.
+
+---
+
+## 18. Development Execution Phases
+
+Implement the module in the following phases.
+
+### Phase 1 – Foundation
+
+- Inspect the existing application.
+- Prepare architecture and implementation plan.
+- Create database models.
+- Implement company information module.
+- Create API structure.
+
+### Phase 2 – Financial Extraction
+
+- Implement XBRL/XML parser.
+- Develop concept mapping.
+- Implement financial normalization.
+- Extract P&L, balance sheet and cash flow.
+- Validate historical reporting periods.
+
+### Phase 3 – Shareholding Analysis
+
+- Extract shareholding disclosures.
+- Implement promoter analysis.
+- Implement FII/DII tracking.
+- Develop historical comparisons.
+
+### Phase 4 – Financial Analysis
+
+- Implement financial ratios.
+- Develop three-year comparisons.
+- Implement cash flow analysis.
+- Develop valuation calculations.
+
+### Phase 5 – Intelligence Engine
+
+- Implement fundamental scoring.
+- Develop risk identification.
+- Generate explainable company insights.
+
+### Phase 6 – Frontend Dashboard
+
+- Develop fundamental analysis dashboard.
+- Implement financial charts.
+- Add filters and historical comparisons.
+- Integrate with existing frontend navigation.
+
+### Phase 7 – Reports and Integration
+
+- Implement PDF/XLSX/CSV exports.
+- Integrate with existing research agent.
+- Integrate with technical and news analysis.
+
+### Phase 8 – Testing and Deployment
+
+- Run backend tests.
+- Run frontend tests.
+- Test database operations.
+- Verify complete user workflows.
+- Resolve errors.
+- Verify production build.
+- Update environment configuration and documentation.
+
+---
+
+## 19. Final Acceptance Criteria
+
+The feature is complete only when:
+
+1. A user can search for an NSE/BSE company.
+2. The application can retrieve or accept official financial filings.
+3. XBRL/XML files can be parsed and normalized.
+4. Financial statements can be stored in MongoDB.
+5. Three-year financial performance can be compared.
+6. Financial ratios are calculated correctly.
+7. Shareholding patterns can be extracted and analyzed.
+8. Promoter, FII and DII trends are available.
+9. Fundamental scores are calculated using transparent rules.
+10. Financial risks are identified with supporting evidence.
+11. The dashboard displays real validated information.
+12. Reports can be exported.
+13. The existing MarketLens modules continue working.
+14. All major workflows pass automated and manual testing.
+
+### Final Instruction
+
+Work directly inside the existing application repository.
+
+First inspect the project, then prepare the implementation plan, and finally execute the development phase by phase.
+
+Do not stop after creating UI components or placeholder APIs.
+
+Implement the complete backend, database, extraction engine, calculation services, frontend integration and testing.
+
+After implementation, provide:
+
+- Files created.
+- Files modified.
+- Database changes.
+- API documentation.
+- External data source details.
+- Environment variables required.
+- Tests executed and results.
+- Known limitations.
+- Steps to run the complete application.
+
+**Primary Objective: Build a reliable, explainable and data-driven fundamental stock analysis system for Indian NSE/BSE companies, with a strong focus on long-term growth investing.**

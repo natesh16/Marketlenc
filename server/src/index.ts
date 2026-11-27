@@ -13,6 +13,7 @@ import watchlistRoutes from './services/monitoring/watchlistRoutes.js';
 import alertRoutes from './services/monitoring/alertRoutes.js';
 import monitorRoutes from './services/monitoring/monitorRoutes.js';
 import configRoutes from './services/config/configRoutes.js';
+import fundamentalRoutes from './services/fundamental/fundamentalRoutes.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
 import { isRateLimitExempt } from './middleware/rateLimit.js';
 import { logger } from './utils/logger.js';
@@ -111,6 +112,7 @@ app.use('/api/v1/watchlist', watchlistRoutes);
 app.use('/api/v1/alerts', alertRoutes);
 app.use('/api/v1/monitor', monitorRoutes);
 app.use('/api/v1/config', configRoutes);
+app.use('/api/v1/fundamental', fundamentalRoutes);
 
 // Serve the built React application when it is present. In local development
 // Vite serves the client on port 5173 and proxies /api to this server.

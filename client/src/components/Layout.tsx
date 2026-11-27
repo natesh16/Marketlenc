@@ -32,6 +32,7 @@ export default function Layout() {
           <NavLink to="/" end>
             Watchlist
           </NavLink>
+          <NavLink to="/fundamental">Fundamentals</NavLink>
           <NavLink to="/research">Research</NavLink>
           <NavLink to="/alerts">
             Alerts

@@ -1,4 +1,5 @@
 from agents.research_utils import fundamentals_snapshot, technical_snapshot, deterministic_risk_flags, news_snapshot
+from providers.fundamental_engine import compute_fundamental_analysis
 
 
 def sample_pack():
@@ -41,3 +42,16 @@ def test_news_snapshot_deduplicates_and_discloses_article_body_limit():
     snap = news_snapshot(pack)
     assert snap["headline_count"] == 1
     assert snap["headlines"][0]["article_body_verified"] is False
+
+
+def test_fundamental_engine_computes_ratios_scorecard_and_risks():
+    pack = sample_pack()
+    pack["fundamentals"]["roe_pct"] = 22.5
+    pack["fundamentals"]["roce_pct"] = 26.0
+    pack["fundamentals"]["free_cash_flow"] = 80
+    analysis = compute_fundamental_analysis(pack)
+    assert analysis["ratios"]["growth"]["revenue_growth_yoy_pct"] == 11.11
+    assert analysis["scorecard"]["max_score"] == 100
+    assert analysis["scorecard"]["total_score"] > 0
+    assert analysis["scorecard"]["data_completeness_pct"] > 0
+    assert any(r["id"] == "cash_conversion" for r in analysis["risks"])

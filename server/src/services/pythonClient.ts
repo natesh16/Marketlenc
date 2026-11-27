@@ -113,6 +113,15 @@ export async function fetchNews(symbol: string, companyName?: string) {
   );
 }
 
+export async function fetchFundamentalAnalysis(symbol: string, refresh = false) {
+  const query = refresh ? '?refresh=true' : '';
+  return request<Record<string, any>>(
+    `/internal/fundamental/${encodeURIComponent(symbol)}${query}`,
+    {},
+    45_000,
+  );
+}
+
 export async function parseShareholding(file: { buffer: Buffer; originalname: string; mimetype: string }) {
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);

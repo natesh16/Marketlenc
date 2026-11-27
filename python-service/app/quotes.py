@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from providers import quotes
 from providers.free_research_sources import fetch_monitoring_news
+from providers.fundamental_engine import analyze_fundamentals
 from providers.market_clock import describe as market_describe, market_state
 
 router = APIRouter(prefix="/internal", tags=["market-data"])
@@ -174,3 +175,18 @@ def search_stocks(
     with _SEARCH_LOCK:
         _SEARCH_CACHE[lower] = (time.time(), results)
     return {"results": results}
+
+
+@router.get("/fundamental/{symbol}")
+def fundamental_analysis(
+    symbol: str,
+    refresh: bool = Query(default=False),
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return analyze_fundamentals(symbol, force_refresh=refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Fundamental analysis failed: {str(exc)[:200]}") from exc
