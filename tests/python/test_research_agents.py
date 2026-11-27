@@ -1,0 +1,43 @@
+from agents.research_utils import fundamentals_snapshot, technical_snapshot, deterministic_risk_flags, news_snapshot
+
+
+def sample_pack():
+    return {
+        "symbol": "ITC.NS", "company": {"name": "ITC Limited"},
+        "market": {"price": 284.05, "previous_close": 285.0, "change_pct": -0.3333},
+        "technicals": {"ma50": 270.0, "ma200": 260.0, "rsi14": 79.9, "history_points": 250},
+        "fundamentals": {"three_year_pnl": [
+            {"period": "2026-03-31", "revenue": 1000, "net_income": 200},
+            {"period": "2025-03-31", "revenue": 900, "net_income": 180}],
+            "pe": 18.8, "debt_to_equity": 0.2, "operating_cash_flow": 100},
+        "news": [{"title": "ITC announces quarterly results", "publisher": "Example", "url": "https://example.com"}],
+        "data_quality": {"known_gaps": ["Provider data may be delayed"]},
+        "official_financial_filings": []
+    }
+
+
+def test_fundamental_growth_is_computed_from_comparable_supplied_periods():
+    snap = fundamentals_snapshot(sample_pack())
+    assert snap["annual_trends"]["revenue"]["change_pct"] == 11.111111111111116
+
+
+def test_technical_snapshot_preserves_values_and_signals():
+    snap = technical_snapshot(sample_pack())
+    assert snap["rsi14"] == 79.9
+    assert "rsi_overbought_zone" in snap["deterministic_signals"]
+    assert "price_above_ma50" in snap["deterministic_signals"]
+
+
+def test_risk_flags_include_high_rsi_and_missing_official_filing():
+    flags = deterministic_risk_flags(sample_pack())
+    types = {x["type"] for x in flags}
+    assert "technical_momentum" in types
+    assert "filing_coverage" in types
+
+
+def test_news_snapshot_deduplicates_and_discloses_article_body_limit():
+    pack = sample_pack()
+    pack["news"].append(dict(pack["news"][0]))
+    snap = news_snapshot(pack)
+    assert snap["headline_count"] == 1
+    assert snap["headlines"][0]["article_body_verified"] is False

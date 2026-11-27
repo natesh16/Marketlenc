@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Modal from '../../components/Modal';
+import { useModal } from '../../hooks/useModal';
+import { api } from '../../lib/api';
+import { formatDateTime, relativeTime } from '../../lib/format';
+import type { AlertEvent, AlertRule, WatchlistItem } from '../../lib/types';
+
+const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string }> = [
+  { value: 'price_above', label: 'Price at or above', param: 'level', placeholder: 'e.g. 450', hint: 'Absolute price level in INR' },
+  { value: 'price_below', label: 'Price at or below', param: 'level', placeholder: 'e.g. 380', hint: 'Absolute price level in INR' },
+  { value: 'change_pct_above', label: 'Day change above %', param: 'thresholdPct', placeholder: 'e.g. 3', hint: 'Positive intraday percentage move' },
+  { value: 'change_pct_below', label: 'Day change below %', param: 'thresholdPct', placeholder: 'e.g. 3', hint: 'Negative move; enter a positive number' },
+  { value: 'rsi_above', label: 'RSI-14 at or above', param: 'threshold', placeholder: 'e.g. 70', hint: 'Conventional overbought zone' },
+  { value: 'rsi_below', label: 'RSI-14 at or below', param: 'threshold', placeholder: 'e.g. 30', hint: 'Conventional oversold zone' },
+  { value: 'year_high_break', label: 'Testing 52-week high', param: '', placeholder: '', hint: 'Price within 0.1% of the 52-week high' },
+  { value: 'year_low_break', label: 'Testing 52-week low', param: '', placeholder: '', hint: 'Price within 0.1% of the 52-week low' },
+];
+
+const severityLabel: Record<string, string> = { info: 'Info', warning: 'Warning', critical: 'Critical' };
+
+export default function AlertsPage() {
+  const [rules, setRules] = useState<AlertRule[]>([]);
+  const [events, setEvents] = useState<AlertEvent[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const { modal, open, close } = useModal();
+
+  const [symbol, setSymbol] = useState('');
+  const [type, setType] = useState('price_above');
+  const [value, setValue] = useState('');
+  const [cooldown, setCooldown] = useState(60);
+  const [notifyEmail, setNotifyEmail] = useState(true);
+  const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+
+  const selectedType = useMemo(() => RULE_TYPES.find((item) => item.value === type) ?? RULE_TYPES[0], [type]);
+
+  const load = useCallback(async () => {
+    try {
+      const [rulePayload, eventPayload, watchPayload] = await Promise.all([
+        api.get<{ rules: AlertRule[] }>('/alerts/rules'),
+        api.get<{ events: AlertEvent[]; unread: number }>('/alerts/events?limit=100'),
+        api.get<{ items: WatchlistItem[] }>('/watchlist'),
+      ]);
+      setRules(rulePayload.rules ?? []);
+      setEvents(eventPayload.events ?? []);
+      setUnread(eventPayload.unread ?? 0);
+      setWatchlist(watchPayload.items ?? []);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load alerts');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 45_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  async function createRule(event: React.FormEvent) {
+    event.preventDefault();
+    const target = symbol.trim().toUpperCase();
+    if (!target) {
+      setError('Choose or type a symbol first.');
+      return;
+    }
+    const params: Record<string, unknown> = {};
+    if (selectedType.param) {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric) || numeric <= 0) {
+        setError(`Enter a positive number for ${selectedType.param}.`);
+        return;
+      }
+      params[selectedType.param] = numeric;
+    }
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.post('/alerts/rules', {
+        symbol: target,
+        type,
+        params,
+        cooldownMinutes: cooldown,
+        notifyEmail,
+        enabled: true,
+      });
+      setNotice(`Alert rule created for ${target}.`);
+      setValue('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the alert rule');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleRule(rule: AlertRule) {
+    try {
+      await api.patch(`/alerts/rules/${rule._id}`, { enabled: !rule.enabled });
+      setRules((previous) => previous.map((row) => (row._id === rule._id ? { ...row, enabled: !row.enabled } : row)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the rule');
+    }
+  }
+
+  async function deleteRule(rule: AlertRule) {
+    if (!window.confirm(`Delete the ${rule.symbol} ${rule.type.replace(/_/g, ' ')} rule?`)) return;
+    try {
+      await api.del(`/alerts/rules/${rule._id}`);
+      setRules((previous) => previous.filter((row) => row._id !== rule._id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the rule');
+    }
+  }
+
+  async function markRead(event: AlertEvent) {
+    if (event.readAt) return;
+    try {
+      await api.post(`/alerts/events/${event._id}/read`);
+      setEvents((previous) => previous.map((row) => (row._id === event._id ? { ...row, readAt: new Date().toISOString() } : row)));
+      setUnread((current) => Math.max(0, current - 1));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not mark the alert as read');
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      await api.post('/alerts/events/read-all');
+      setEvents((previous) => previous.map((row) => ({ ...row, readAt: row.readAt ?? new Date().toISOString() })));
+      setUnread(0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not mark alerts as read');
+    }
+  }
+
+  async function runSweep() {
+    setBusy(true);
+    setError('');
+    try {
+      const payload = await api.post<{ checked?: number; triggered?: number; skipped?: boolean; reason?: string }>('/alerts/sweep');
+      setNotice(
+        payload.skipped
+          ? `Sweep skipped: ${payload.reason ?? 'unavailable'}`
+          : `Evaluated ${payload.checked ?? 0} rule(s); ${payload.triggered ?? 0} new alert(s).`,
+      );
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not run an alert sweep');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visibleEvents = showUnreadOnly ? events.filter((event) => !event.readAt) : events;
+
+  return (
+    <div className="stack">
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Monitoring</p>
+            <h1>Alerts</h1>
+            <p className="muted">
+              Rules are evaluated against delayed quotes during market hours. Each trigger is stored once per
+              cooldown window, so an alert represents a real state change rather than a repeating tick.
+            </p>
+          </div>
+          <div className="result-actions">
+            <span className={`badge-count static ${unread > 0 ? 'hot' : ''}`}>{unread} unread</span>
+            <button className="secondary" onClick={() => void runSweep()} disabled={busy} type="button">
+              {busy ? 'Evaluating…' : 'Evaluate now'}
+            </button>
+          </div>
+        </div>
+
+        <form className="form-grid" onSubmit={createRule}>
+          <label>
+            Symbol
+            <input
+              list="watchlist-symbols"
+              value={symbol}
+              onChange={(event) => setSymbol(event.target.value.toUpperCase())}
+              placeholder="e.g. TCS"
+              required
+            />
+            <datalist id="watchlist-symbols">
+              {watchlist.map((item) => (
+                <option key={item.symbol} value={item.symbol} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            Condition
+            <select value={type} onChange={(event) => setType(event.target.value)}>
+              {RULE_TYPES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selectedType.param && (
+            <label>
+              Threshold ({selectedType.param})
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder={selectedType.placeholder}
+                required
+              />
+              <small className="muted">{selectedType.hint}</small>
+            </label>
+          )}
+          <label>
+            Cooldown (minutes)
+            <input
+              type="number"
+              min={1}
+              max={1440}
+              value={cooldown}
+              onChange={(event) => setCooldown(Math.max(1, Math.min(1440, Number(event.target.value) || 60)))}
+            />
+            <small className="muted">Minimum gap between repeat alerts for this rule.</small>
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={notifyEmail} onChange={(event) => setNotifyEmail(event.target.checked)} />
+            Send an email when this rule fires
+          </label>
+          <div className="form-actions">
+            <button disabled={busy}>{busy ? 'Saving…' : 'Create alert rule'}</button>
+            <small className="muted">{selectedType.hint}</small>
+          </div>
+        </form>
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="success">{notice}</p>}
+      </section>
+
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <h2>Alert rules</h2>
+            <p className="muted">{rules.length} rule(s) configured.</p>
+          </div>
+        </div>
+        {loading ? (
+          <p className="muted">Loading rules…</p>
+        ) : rules.length === 0 ? (
+          <p className="muted">No rules yet. Create one above to start monitoring a symbol.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Condition</th>
+                  <th>Parameters</th>
+                  <th>Cooldown</th>
+                  <th>Email</th>
+                  <th>Last fired</th>
+                  <th>State</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rules.map((rule) => (
+                  <tr key={rule._id} className={rule.enabled ? '' : 'muted-row'}>
+                    <td><strong>{rule.symbol}</strong></td>
+                    <td>{rule.type.replace(/_/g, ' ')}</td>
+                    <td>
+                      {Object.keys(rule.params ?? {}).length === 0
+                        ? '—'
+                        : Object.entries(rule.params).map(([key, param]) => `${key}: ${String(param)}`).join(', ')}
+                    </td>
+                    <td>{rule.cooldownMinutes} min</td>
+                    <td>{rule.notifyEmail ? 'On' : 'Off'}</td>
+                    <td>{rule.lastTriggeredAt ? relativeTime(rule.lastTriggeredAt) : 'Never'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`toggle ${rule.enabled ? 'on' : ''}`}
+                        onClick={() => void toggleRule(rule)}
+                      >
+                        {rule.enabled ? 'Active' : 'Paused'}
+                      </button>
+                    </td>
+                    <td className="row-actions">
+                      <button className="danger small" onClick={() => void deleteRule(rule)}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <h2>Alert history</h2>
+            <p className="muted">Stored events are the audit trail; email delivery status is recorded per event.</p>
+          </div>
+          <div className="result-actions">
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={showUnreadOnly}
+                onChange={(event) => setShowUnreadOnly(event.target.checked)}
+              />
+              Unread only
+            </label>
+            <button className="secondary" onClick={() => void markAllRead()} type="button">
+              Mark all read
+            </button>
+          </div>
+        </div>
+        {visibleEvents.length === 0 ? (
+          <p className="muted">No alert events yet.</p>
+        ) : (
+          <ul className="event-list detailed">
+            {visibleEvents.map((event) => (
+              <li key={event._id} className={event.readAt ? 'read' : ''}>
+                <span className={`severity ${event.severity}`} aria-label={severityLabel[event.severity] ?? event.severity} />
+                <div>
+                  <strong>{event.title}</strong>
+                  <p>{event.message}</p>
+                  <small className="muted">
+                    {formatDateTime(event.createdAt)} · {severityLabel[event.severity] ?? event.severity} ·{' '}
+                    {event.delivered ? `emailed (${event.deliveryNote ?? 'delivered'})` : event.deliveryNote ?? 'not emailed'}
+                  </small>
+                  <div className="inline-actions">
+                    {!event.readAt && (
+                      <button className="text-button" onClick={() => void markRead(event)} type="button">
+                        Mark read
+                      </button>
+                    )}
+                    <button
+                      className="text-button"
+                      onClick={() => open(event.title, event.value ?? event.message, formatDateTime(event.createdAt))}
+                      type="button"
+                    >
+                      View context
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Modal data={modal} onClose={close} />
+    </div>
+  );
+}

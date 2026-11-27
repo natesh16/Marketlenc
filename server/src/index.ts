@@ -1,0 +1,170 @@
+import { env } from './config/env.js';
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
+import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
+import filingRoutes from './services/filings/filingRoutes.js';
+import researchRoutes from './services/research/researchRoutes.js';
+import marketRoutes from './services/market/marketRoutes.js';
+import watchlistRoutes from './services/monitoring/watchlistRoutes.js';
+import alertRoutes from './services/monitoring/alertRoutes.js';
+import monitorRoutes from './services/monitoring/monitorRoutes.js';
+import configRoutes from './services/config/configRoutes.js';
+import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
+import { logger } from './utils/logger.js';
+import { istNow } from './services/market/marketClock.js';
+import { pythonHealth } from './services/pythonClient.js';
+import { researchQueue } from './services/research/researchQueue.js';
+import { startAlertScheduler, stopAlertScheduler } from './services/monitoring/alertEngine.js';
+
+const app = express();
+app.set('trust proxy', env.TRUST_PROXY);
+app.disable('x-powered-by');
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: false,
+  }),
+);
+app.use(
+  cors({
+    origin: env.CLIENT_ORIGIN.split(',').map((item) => item.trim()),
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 86_400,
+  }),
+);
+app.use(compression());
+app.use(express.json({ limit: '2mb' }));
+app.use(requestId);
+app.use(requestLogger);
+
+const version = '1.0.0';
+
+app.get('/api/v1/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'marketlens-api',
+    version,
+    stage: 'real-time-research',
+    uptimeSeconds: Math.round(process.uptime()),
+    market: istNow(),
+  });
+});
+
+let readinessCache: { at: number; body: Record<string, unknown>; ok: boolean } | null = null;
+app.get('/api/v1/ready', async (_req, res) => {
+  const now = Date.now();
+  if (readinessCache && now - readinessCache.at < 5000) {
+    return res.status(readinessCache.ok ? 200 : 503).json(readinessCache.body);
+  }
+  const mongoConnected = mongoose.connection.readyState === 1;
+  let pythonOk = false;
+  let pythonError: string | null = null;
+  try {
+    await pythonHealth(2500);
+    pythonOk = true;
+  } catch (error) {
+    pythonError = error instanceof Error ? error.message : 'unavailable';
+  }
+  const ok = mongoConnected && pythonOk;
+  const body = {
+    status: ok ? 'ready' : 'degraded',
+    api: 'ok',
+    mongo: mongoConnected ? 'connected' : 'disconnected',
+    python: pythonOk ? 'ok' : pythonError,
+    researchQueue: { concurrency: env.RESEARCH_CONCURRENCY },
+    checkedAt: new Date().toISOString(),
+  };
+  readinessCache = { at: now, body, ok };
+  res.status(ok ? 200 : 503).json(body);
+});
+
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+    limit: env.RATE_LIMIT_MAX,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: { code: 'rate_limited', message: 'Too many requests' } },
+  }),
+);
+
+app.use('/api/v1/filings', filingRoutes);
+app.use('/api/v1/research', researchRoutes);
+app.use('/api/v1/market', marketRoutes);
+app.use('/api/v1/watchlist', watchlistRoutes);
+app.use('/api/v1/alerts', alertRoutes);
+app.use('/api/v1/monitor', monitorRoutes);
+app.use('/api/v1/config', configRoutes);
+
+// Serve the built React application when it is present. In local development
+// Vite serves the client on port 5173 and proxies /api to this server.
+const clientDist = path.resolve(process.cwd(), env.CLIENT_DIST);
+if (fsSync.existsSync(path.join(clientDist, 'index.html'))) {
+  app.use(express.static(clientDist, { index: false, maxAge: env.isProduction ? '1h' : 0 }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+  logger.info('client_static_enabled', { clientDist });
+}
+
+app.use(notFound);
+app.use(errorHandler);
+
+async function start() {
+  await fs.mkdir(env.uploadRoot, { recursive: true });
+  await mongoose.connect(env.MONGODB_URI, {
+    maxPoolSize: env.MONGODB_MAX_POOL,
+    serverSelectionTimeoutMS: 10_000,
+  });
+  logger.info('mongo_connected', { database: mongoose.connection.name });
+
+  await researchQueue.start();
+  startAlertScheduler();
+
+  const server = app.listen(env.API_PORT, () => {
+    logger.info('api_listening', { port: env.API_PORT, env: env.NODE_ENV, version });
+  });
+  server.requestTimeout = 0;
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info('shutdown_started', { signal });
+    const force = setTimeout(() => {
+      logger.error('shutdown_forced');
+      process.exit(1);
+    }, 25_000);
+    force.unref();
+    server.close(() => logger.info('http_server_closed'));
+    server.closeIdleConnections?.();
+    await researchQueue.stop();
+    stopAlertScheduler();
+    await mongoose.disconnect().catch(() => undefined);
+    clearTimeout(force);
+    logger.info('shutdown_complete');
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('unhandled_rejection', { reason: reason instanceof Error ? reason.message : String(reason) });
+});
+process.on('uncaughtException', (error) => {
+  logger.error('uncaught_exception', { error: error.message, stack: error.stack });
+  process.exit(1);
+});
+
+start().catch((error) => {
+  logger.error('startup_failed', { error: error instanceof Error ? error.message : String(error) });
+  process.exit(1);
+});

@@ -1,0 +1,79 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: marketlens-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - marketlens_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  python:
+    build:
+      context: ./python-service
+      dockerfile: Dockerfile
+    container_name: marketlens-python
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PYTHON_ALLOWED_ORIGINS: http://localhost:5000
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/internal/health', timeout=4).status==200 else 1)",
+        ]
+      interval: 30s
+      timeout: 6s
+      start_period: 40s
+      retries: 3
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: marketlens-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongodb:27017/marketlens
+      PYTHON_SERVICE_URL: http://python:8001
+      CLIENT_ORIGIN: http://localhost:5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - marketlens_uploads:/app/storage/uploads
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      python:
+        condition: service_healthy
+
+  # Reserved for a future multi-instance job queue. The current build uses a
+  # MongoDB-backed in-process queue and does not require Redis.
+  redis:
+    image: redis:7-alpine
+    container_name: marketlens-redis
+    restart: unless-stopped
+    profiles: ["jobs"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - marketlens_redis_data:/data
+
+volumes:
+  marketlens_mongo_data:
+  marketlens_redis_data:
+  marketlens_uploads:

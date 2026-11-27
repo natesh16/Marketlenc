@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+client/dist
+server/dist
+storage
+**/__pycache__
+**/.pytest_cache
+.python-venv
+legacy-v24
+*.log
+.git

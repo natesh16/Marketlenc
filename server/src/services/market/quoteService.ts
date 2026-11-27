@@ -1,0 +1,197 @@
+import { env } from '../../config/env.js';
+import { AppError } from '../../middleware/errors.js';
+import { QuoteSnapshot } from '../../models/QuoteSnapshot.js';
+import { logger } from '../../utils/logger.js';
+import { normalizeSymbol, providerSymbol } from '../../utils/symbols.js';
+import { istNow, quoteTtlMs } from '../market/marketClock.js';
+import { fetchCandles, fetchMarketStatus, fetchQuotes, type PythonQuote } from '../pythonClient.js';
+
+export interface LiveQuote {
+  symbol: string;
+  provider_symbol?: string;
+  price?: number | null;
+  previous_close?: number | null;
+  change?: number | null;
+  change_pct?: number | null;
+  day_open?: number | null;
+  day_high?: number | null;
+  day_low?: number | null;
+  year_high?: number | null;
+  year_low?: number | null;
+  volume?: number | null;
+  avg_volume_20d?: number | null;
+  currency?: string;
+  rsi14?: number | null;
+  ma20?: number | null;
+  ma50?: number | null;
+  ma200?: number | null;
+  market_state?: string;
+  provider?: string;
+  delay_seconds?: number;
+  as_of?: string;
+  is_stale?: boolean;
+  stale_reason?: string | null;
+  error?: string;
+  cache?: string;
+  captured_at?: string;
+  [key: string]: unknown;
+}
+
+type CacheEntry = { at: number; quote: LiveQuote };
+
+const cache = new Map<string, CacheEntry>();
+const lastPersisted = new Map<string, number>();
+
+function baseFromProvider(symbol: unknown): string {
+  return String(symbol ?? '').toUpperCase().replace(/\.(NS|BO)$/, '');
+}
+
+function persistQuote(quote: LiveQuote) {
+  if (quote.error || quote.price == null) return;
+  const now = Date.now();
+  const key = quote.symbol;
+  if (now - (lastPersisted.get(key) ?? 0) < env.QUOTE_SNAPSHOT_PERSIST_MS) return;
+  lastPersisted.set(key, now);
+  void QuoteSnapshot.updateOne(
+    { symbol: key },
+    {
+      $set: {
+        price: quote.price,
+        changePct: quote.change_pct ?? null,
+        marketState: quote.market_state ?? istNow().state,
+        provider: quote.provider ?? null,
+        asOf: quote.as_of ?? null,
+        delaySeconds: quote.delay_seconds ?? null,
+        quote,
+      },
+    },
+    { upsert: true },
+  ).catch((error: unknown) => logger.debug('quote_snapshot_write_failed', { error: String(error) }));
+}
+
+async function fallbackQuotes(symbols: string[]): Promise<Map<string, LiveQuote>> {
+  const rows = await QuoteSnapshot.find({ symbol: { $in: symbols } }).lean();
+  const result = new Map<string, LiveQuote>();
+  for (const row of rows as unknown as Array<Record<string, unknown>>) {
+    const stored = (row.quote ?? {}) as LiveQuote;
+    result.set(String(row.symbol), {
+      ...stored,
+      symbol: String(row.symbol),
+      is_stale: true,
+      stale_reason: 'Live provider unavailable; showing the last stored snapshot.',
+      cache: 'database',
+      captured_at: row.updatedAt ? new Date(row.updatedAt as string).toISOString() : undefined,
+    });
+  }
+  return result;
+}
+
+export async function getQuotes(
+  rawSymbols: string[],
+  options: { force?: boolean } = {},
+): Promise<{ quotes: LiveQuote[]; marketState: string; providerStatus?: unknown }> {
+  const symbols: string[] = [];
+  for (const raw of rawSymbols) {
+    try {
+      const base = normalizeSymbol(raw);
+      if (!symbols.includes(base)) symbols.push(base);
+    } catch {
+      // Ignore invalid symbols here; route-level validation reports them.
+    }
+  }
+  if (!symbols.length) return { quotes: [], marketState: istNow().state };
+
+  const ttl = quoteTtlMs();
+  const now = Date.now();
+  const quotes: LiveQuote[] = [];
+  const missing: string[] = [];
+
+  for (const symbol of symbols) {
+    const hit = cache.get(symbol);
+    if (!options.force && hit && now - hit.at < ttl) {
+      quotes.push({ ...hit.quote, cache: 'memory' });
+    } else {
+      missing.push(symbol);
+    }
+  }
+
+  if (missing.length) {
+    try {
+      const response = await fetchQuotes(missing.map(providerSymbol));
+      const byBase = new Map<string, PythonQuote>();
+      for (const quote of response.quotes ?? []) byBase.set(baseFromProvider(quote.symbol), quote);
+      for (const symbol of missing) {
+        const upstream = byBase.get(symbol);
+        if (!upstream) {
+          const fallback = await fallbackQuotes([symbol]);
+          quotes.push(fallback.get(symbol) ?? {
+            symbol, is_stale: true, stale_reason: 'No quote returned by provider.', cache: 'none',
+          });
+          continue;
+        }
+        const quote: LiveQuote = { ...(upstream as LiveQuote), symbol, cache: 'provider' };
+        if (quote.error) {
+          const fallback = await fallbackQuotes([symbol]);
+          quotes.push(fallback.get(symbol) ?? quote);
+          continue;
+        }
+        cache.set(symbol, { at: Date.now(), quote });
+        persistQuote(quote);
+        quotes.push(quote);
+      }
+    } catch (error) {
+      logger.warn('quote_provider_failed', { symbols: missing, error: String(error) });
+      const fallback = await fallbackQuotes(missing);
+      for (const symbol of missing) {
+        quotes.push(
+          fallback.get(symbol) ?? {
+            symbol,
+            is_stale: true,
+            stale_reason: error instanceof AppError ? error.message : 'Quote provider unavailable.',
+            cache: 'none',
+          },
+        );
+      }
+    }
+  }
+
+  const order = new Map(symbols.map((symbol, index) => [symbol, index]));
+  quotes.sort((a, b) => (order.get(a.symbol) ?? 99) - (order.get(b.symbol) ?? 99));
+  return { quotes, marketState: istNow().state };
+}
+
+export async function getQuote(symbol: string): Promise<LiveQuote> {
+  const result = await getQuotes([symbol]);
+  const quote = result.quotes[0];
+  if (!quote) throw new AppError(404, 'quote_not_found', `No quote available for ${symbol}`);
+  return quote;
+}
+
+export async function getCandles(symbol: string, interval: string, range: string) {
+  const base = normalizeSymbol(symbol);
+  const allowedIntervals = new Set(['1m', '5m', '15m', '30m', '1h', '1d']);
+  const allowedRanges = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y']);
+  const safeInterval = allowedIntervals.has(interval) ? interval : '5m';
+  const safeRange = allowedRanges.has(range) ? range : '1d';
+  const payload = await fetchCandles(providerSymbol(base), safeInterval, safeRange);
+  return { ...payload, symbol: base, interval: safeInterval, range: safeRange };
+}
+
+export async function getMarketStatus() {
+  const local = istNow();
+  try {
+    const upstream = await fetchMarketStatus();
+    return { ...upstream, local, source: 'python-service' };
+  } catch (error) {
+    return {
+      state: local.state,
+      is_open: local.isOpen,
+      is_trading_day: local.isTradingDay,
+      now_ist: local.nowIst,
+      time_label: local.timeLabel,
+      source: 'local-fallback',
+      error: error instanceof AppError ? error.message : 'Market status provider unavailable',
+      market_data: { provider: 'Yahoo Finance via yfinance (unofficial, delayed)' },
+    };
+  }
+}

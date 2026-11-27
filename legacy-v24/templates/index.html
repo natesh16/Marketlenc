@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MarketLens V24 Upload Extraction Preview</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<nav><div class="brand">◈ MarketLens <span>V24 UPLOAD EXTRACTION</span></div><div class="status">● CLOUD RESEARCH ENGINE</div></nav>
+<main><section class="hero"><p class="eyebrow">INDIAN EQUITY INTELLIGENCE</p><h1>Research beyond<br>the ticker symbol.</h1><p>Multi-agent analysis for fundamentals, technicals, news and risk — powered by cloud APIs.</p>
+<form id="search"><input id="symbol" placeholder="Enter NSE ticker · e.g. TCS.NS" required><button>Run AI research →</button></form><small class="hint">No local AI model. No heavy processing on your computer.</small>
+<section class="card monitoring-panel">
+<h2>Stock Monitoring Mode</h2>
+<p>Add stocks to your watchlist. MarketLens will refresh recent news and price signals every 15 minutes while this dashboard is open.</p>
+<div class="monitor-controls">
+<input id="monitorSymbol" placeholder="Stock symbol · e.g. INFY.NS">
+<button type="button" id="addMonitor">Add to monitoring</button>
+<button type="button" id="checkAllMonitors" class="secondary">Check all now</button>
+<button type="button" id="testEmailBtn" class="secondary">Send test email</button>
+</div>
+<small id="monitorStatus">Monitoring is paused when this browser tab is closed. Open the dashboard to resume automatic checks.</small>
+<div id="monitorList"></div>
+</section>
+<div class="official-upload card">
+<h3>Import official NSE/BSE shareholding filings</h3>
+<p>Download the NSE/BSE shareholding filing as CSV, Excel, XML/XBRL or ZIP and upload the original file here. BSE XBRL shareholding-pattern XML is supported, including its ContextI taxonomy facts. Upload the original exchange XML; the parser converts ratio facts to percentages and keeps nested categories separate.</p>
+<input id="shareholdingFiles" type="file" accept=".csv,.xlsx,.xls,.xml,.xbrl,.zip" multiple>
+<button type="button" id="uploadShareholding">Import shareholding files</button>
+<small id="uploadStatus">Configure Supabase in .env / Render to persist imported filings.</small>
+<div id="shareholdingPreview" class="upload-preview" aria-live="polite"></div>
+<p><a href="https://www.nseindia.com/companies-listing/corporate-filings-financial-results" target="_blank" rel="noopener">NSE financial results</a> · <a href="https://www.nseindia.com/companies-listing/corporate-filings-actions" target="_blank" rel="noopener">NSE corporate actions / dividends</a> · <a href="https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern" target="_blank" rel="noopener">NSE shareholding filings</a> · <a href="https://www.bseindia.com/corporates/Sharehold_Searchnew.aspx" target="_blank" rel="noopener">BSE shareholding filings</a></p>
+</div>
+<div class="official-upload card">
+<h3>Import official NSE/BSE financial-result XBRL</h3>
+<p>Download the XBRL file (or ZIP containing the instance XML) from the exchange's financial-results / integrated-filing page. Upload it here to retain source contexts and facts for AI-assisted review.</p>
+<label>Statement basis
+<select id="financialBasis"><option value="unspecified">Not specified / mixed contexts</option><option value="standalone">Standalone</option><option value="consolidated">Consolidated</option></select></label>
+<input id="financialFiles" type="file" accept=".xml,.xbrl,.zip" multiple>
+<button type="button" id="uploadFinancial">Import XBRL financial filings</button>
+<small id="financialStatus">XBRL instance files and ZIP archives are supported. PDF-only filings must be converted or entered separately.</small>
+<div id="financialPreview" class="upload-preview" aria-live="polite"></div>
+<p><a href="https://www.nseindia.com/companies-listing/corporate-integrated-filing" target="_blank" rel="noopener">NSE Integrated Filing – Financials</a> · <a href="https://www.nseindia.com/companies-listing/corporate-filings-financial-results" target="_blank" rel="noopener">NSE Financial Results</a> · <a href="https://www.bseindia.com/corporates/Comp_Resultsnew.aspx" target="_blank" rel="noopener">BSE Financial Results</a> · <a href="https://www.nseindia.com/static/companies-listing/xbrl-information" target="_blank" rel="noopener">NSE XBRL taxonomy information</a></p>
+</div></section>
+<div id="loading" hidden>Research agents are working…</div><div id="error"></div><div id="result"></div>
+<footer>MarketLens V24 · Upload extraction previews + configurable email and stock direction analysis. Verify all figures against original filings. AI-generated analysis is not investment advice.</footer></main><script src="/static/app.js"></script></body></html>
