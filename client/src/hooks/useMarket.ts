@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_BASE, ApiError, apiGet } from '../lib/api';
+import { ApiError, apiGet, apiUrl } from '../lib/api';
 import type { AlertEvent, MarketStatus } from '../lib/types';
 
 export function useMarketStatus(intervalMs = 30_000) {
@@ -61,7 +61,7 @@ export function useAlertsLive(onAlert?: (event: AlertEvent) => void) {
     };
     void loadCount();
 
-    const source = new EventSource(`${API_BASE}/alerts/stream`);
+    const source = new EventSource(apiUrl('/alerts/stream'));
     source.onopen = () => setConnected(true);
     source.onerror = () => setConnected(false);
     const onSnapshot = (event: MessageEvent) => {

@@ -8,6 +8,42 @@ if (!configuredBase) {
 
 export const API_BASE = configuredBase.replace(/\/$/, '');
 
+const TOKEN_STORAGE_KEY = 'marketlens.auth.token';
+let unauthorizedHandler: (() => void) | null = null;
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota errors in restricted environments.
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -45,6 +81,10 @@ async function parse<T>(response: Response): Promise<T> {
     body = null;
   }
   if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthToken();
+      unauthorizedHandler?.();
+    }
     const error = body?.error ?? {};
     const retryAfterMs = response.status === 429 ? parseRetryAfterMs(response, body) : undefined;
     throw new ApiError(
@@ -61,7 +101,7 @@ async function parse<T>(response: Response): Promise<T> {
 export async function apiGet<T>(path: string): Promise<T> {
   const url = `${API_BASE}${path}`;
   try {
-    return await parse<T>(await fetch(url, { headers: { Accept: 'application/json' } }));
+    return await parse<T>(await fetch(url, { headers: authHeaders({ Accept: 'application/json' }) }));
   } catch (error) {
     const transient =
       !(error instanceof ApiError) ||
@@ -69,7 +109,7 @@ export async function apiGet<T>(path: string): Promise<T> {
       error.status === 503;
     if (!transient) throw error;
     await new Promise((resolve) => setTimeout(resolve, 600 + Math.random() * 400));
-    return parse<T>(await fetch(url, { headers: { Accept: 'application/json' } }));
+    return parse<T>(await fetch(url, { headers: authHeaders({ Accept: 'application/json' }) }));
   }
 }
 
@@ -77,14 +117,14 @@ export async function apiJson<T>(path: string, method: 'POST' | 'PATCH' | 'DELET
   return parse<T>(
     await fetch(`${API_BASE}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
   );
 }
 
 export async function apiForm<T>(path: string, form: FormData): Promise<T> {
-  return parse<T>(await fetch(`${API_BASE}${path}`, { method: 'POST', body: form }));
+  return parse<T>(await fetch(`${API_BASE}${path}`, { method: 'POST', headers: authHeaders(), body: form }));
 }
 
 export const api = {
@@ -96,5 +136,9 @@ export const api = {
 };
 
 export function apiUrl(path: string): string {
-  return `${API_BASE}${path}`;
+  const base = `${API_BASE}${path}`;
+  const token = getAuthToken();
+  if (!token) return base;
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}token=${encodeURIComponent(token)}`;
 }

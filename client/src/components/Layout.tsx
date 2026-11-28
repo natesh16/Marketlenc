@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '../features/auth/AuthContext';
+import ChangePasswordModal from '../features/auth/ChangePasswordModal';
 import { formatTime } from '../lib/format';
 import { useAlertsLive, useMarketStatus } from '../hooks/useMarket';
 import { useToast } from './ToastContext';
@@ -11,6 +14,8 @@ const stateLabel: Record<string, string> = {
 };
 
 export default function Layout() {
+  const { user, logout } = useAuth();
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const { status } = useMarketStatus();
   const { pushToast } = useToast();
   const { unread, connected: alertsConnected } = useAlertsLive((event) => {
@@ -48,8 +53,27 @@ export default function Layout() {
               {alertsConnected ? ' · Live' : ''}
             </small>
           </div>
+          {user && (
+            <div className="user-controls">
+              <span className="user-pill" title={`Signed in as ${user.loginId}`}>
+                {user.loginId}
+              </span>
+              <button
+                type="button"
+                className="secondary small"
+                onClick={() => setPasswordModalOpen(true)}
+              >
+                Password
+              </button>
+              <button type="button" className="secondary small" onClick={logout}>
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
 
       <main className="page-shell">
         <Outlet />

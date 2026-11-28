@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE, ApiError, apiGet } from '../lib/api';
+import { ApiError, apiGet, apiUrl } from '../lib/api';
 import type { Quote } from '../lib/types';
 
 export function useLiveQuotes(symbols: string[], enabled = true) {
@@ -55,7 +55,7 @@ export function useLiveQuotes(symbols: string[], enabled = true) {
 
     let disposed = false;
     let pollTimer: number | null = null;
-    const source = new EventSource(`${API_BASE}/market/stream/quotes?symbols=${encodeURIComponent(key)}`);
+    const source = new EventSource(apiUrl(`/market/stream/quotes?symbols=${encodeURIComponent(key)}`));
 
     const scheduleFallbackPoll = () => {
       if (disposed || pollTimer !== null) return;

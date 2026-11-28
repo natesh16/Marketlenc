@@ -90,8 +90,10 @@ router.get(
     if (typeof req.query.symbol === 'string') filter.symbol = normalizeSymbol(req.query.symbol);
     if (req.query.unread === 'true') filter.readAt = null;
     const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 50)));
-    const events = await AlertEvent.find(filter).sort({ createdAt: -1 }).limit(limit).lean();
-    const unread = await AlertEvent.countDocuments({ readAt: null });
+    const [events, unread] = await Promise.all([
+      AlertEvent.find(filter).sort({ createdAt: -1 }).limit(limit).lean(),
+      AlertEvent.countDocuments({ readAt: null }),
+    ]);
     res.json({ events, unread });
   }),
 );

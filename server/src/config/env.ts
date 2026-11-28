@@ -15,6 +15,8 @@ const schema = z.object({
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/marketlens'),
+  MONGODB_URI_DEV: z.string().optional().default(''),
+  MONGODB_URI_PROD: z.string().optional().default(''),
   MONGODB_MAX_POOL: z.coerce.number().int().positive().default(20),
   UPLOAD_DIR: z.string().default('./storage/uploads'),
   CLIENT_DIST: z.string().default('../client/dist'),
@@ -43,6 +45,12 @@ const schema = z.object({
     .optional()
     .default('true')
     .transform((value) => value !== 'false'),
+  AUTH_SECRET: z.string().optional().default(''),
+  AUTH_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  AUTH_SEED_LOGIN_ID: z.string().optional().default('Marketlenc@1984'),
+  AUTH_SEED_PASSWORD: z.string().optional().default(''),
+  DATA_RETENTION_HOURS: z.coerce.number().positive().default(24),
+  DATA_CLEANUP_INTERVAL_MS: z.coerce.number().int().min(60_000).default(15 * 60 * 1000),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -51,8 +59,23 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${details}`);
 }
 
+export function resolveMongoUri(config: {
+  NODE_ENV: 'development' | 'test' | 'production';
+  MONGODB_URI: string;
+  MONGODB_URI_DEV?: string;
+  MONGODB_URI_PROD?: string;
+}): string {
+  const prodUri = config.MONGODB_URI_PROD?.trim();
+  const devUri = config.MONGODB_URI_DEV?.trim();
+  if (config.NODE_ENV === 'production') {
+    return prodUri || config.MONGODB_URI;
+  }
+  return devUri || config.MONGODB_URI;
+}
+
 export const env = {
   ...parsed.data,
+  MONGODB_URI: resolveMongoUri(parsed.data),
   isProduction: parsed.data.NODE_ENV === 'production',
   uploadRoot: path.resolve(parsed.data.UPLOAD_DIR),
   pythonBase: parsed.data.PYTHON_SERVICE_URL.replace(/\/$/, ''),

@@ -1,27 +1,50 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { ToastProvider } from '../components/ToastContext';
-import AlertsPage from '../features/alerts/AlertsPage';
-import DashboardPage from '../features/dashboard/DashboardPage';
-import FundamentalPage from '../features/fundamental/FundamentalPage';
-import ResearchPage from '../features/research/ResearchPage';
+import { AuthProvider, RequireAuth } from '../features/auth/AuthContext';
+
+const LoginPage = lazy(() => import('../features/auth/LoginPage'));
+const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'));
+const FundamentalPage = lazy(() => import('../features/fundamental/FundamentalPage'));
+const ResearchPage = lazy(() => import('../features/research/ResearchPage'));
+const AlertsPage = lazy(() => import('../features/alerts/AlertsPage'));
+
+function RouteFallback() {
+  return (
+    <div className="card" style={{ margin: '24px auto', maxWidth: 420, textAlign: 'center' }}>
+      <p className="muted">Loading view…</p>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <ToastProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="fundamental" element={<FundamentalPage />} />
-            <Route path="fundamental/:symbol" element={<FundamentalPage />} />
-            <Route path="research" element={<ResearchPage />} />
-            <Route path="research/:symbol" element={<ResearchPage />} />
-            <Route path="alerts" element={<AlertsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                element={
+                  <RequireAuth>
+                    <Layout />
+                  </RequireAuth>
+                }
+              >
+                <Route index element={<DashboardPage />} />
+                <Route path="fundamental" element={<FundamentalPage />} />
+                <Route path="fundamental/:symbol" element={<FundamentalPage />} />
+                <Route path="research" element={<ResearchPage />} />
+                <Route path="research/:symbol" element={<ResearchPage />} />
+                <Route path="alerts" element={<AlertsPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
     </ToastProvider>
   );
 }

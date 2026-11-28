@@ -15,6 +15,9 @@ import alertRoutes from './services/monitoring/alertRoutes.js';
 import monitorRoutes from './services/monitoring/monitorRoutes.js';
 import configRoutes from './services/config/configRoutes.js';
 import fundamentalRoutes from './services/fundamental/fundamentalRoutes.js';
+import authRoutes from './services/auth/authRoutes.js';
+import { requireAuth } from './middleware/auth.js';
+import { seedDefaultUser } from './services/auth/seedUser.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
 import { isRateLimitExempt } from './middleware/rateLimit.js';
 import { logger } from './utils/logger.js';
@@ -22,6 +25,7 @@ import { istNow } from './services/market/marketClock.js';
 import { pythonHealth } from './services/pythonClient.js';
 import { researchQueue } from './services/research/researchQueue.js';
 import { startAlertScheduler, stopAlertScheduler } from './services/monitoring/alertEngine.js';
+import { startDataCleanupScheduler, stopDataCleanupScheduler } from './services/retention/dataCleanup.js';
 
 const app = express();
 app.set('trust proxy', env.TRUST_PROXY);
@@ -47,7 +51,16 @@ app.use(
     maxAge: 86_400,
   }),
 );
-app.use(compression());
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.headers.accept?.includes('text/event-stream') || req.path.includes('/stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }),
+);
 app.use(express.json({ limit: '2mb' }));
 app.use(requestId);
 app.use(requestLogger);
@@ -115,20 +128,32 @@ app.use(
   }),
 );
 
-app.use('/api/v1/research', researchRoutes);
-app.use('/api/v1/market', marketRoutes);
-app.use('/api/v1/watchlist', watchlistRoutes);
-app.use('/api/v1/alerts', alertRoutes);
-app.use('/api/v1/monitor', monitorRoutes);
-app.use('/api/v1/config', configRoutes);
-app.use('/api/v1/fundamental', fundamentalRoutes);
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/research', requireAuth, researchRoutes);
+app.use('/api/v1/market', requireAuth, marketRoutes);
+app.use('/api/v1/watchlist', requireAuth, watchlistRoutes);
+app.use('/api/v1/alerts', requireAuth, alertRoutes);
+app.use('/api/v1/monitor', requireAuth, monitorRoutes);
+app.use('/api/v1/config', requireAuth, configRoutes);
+app.use('/api/v1/fundamental', requireAuth, fundamentalRoutes);
 
 // Serve the built React application when it is present. In local development
 // Vite serves the client on port 5173 and proxies /api to this server.
 const clientDist = path.resolve(process.cwd(), env.CLIENT_DIST);
 if (fsSync.existsSync(path.join(clientDist, 'index.html'))) {
+  const assetsDir = path.join(clientDist, 'assets');
+  if (fsSync.existsSync(assetsDir)) {
+    app.use(
+      '/assets',
+      express.static(assetsDir, {
+        maxAge: env.isProduction ? '365d' : 0,
+        immutable: env.isProduction,
+      }),
+    );
+  }
   app.use(express.static(clientDist, { index: false, maxAge: env.isProduction ? '1h' : 0 }));
   app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
   logger.info('client_static_enabled', { clientDist });
@@ -142,10 +167,12 @@ async function start() {
     maxPoolSize: env.MONGODB_MAX_POOL,
     serverSelectionTimeoutMS: 10_000,
   });
-  logger.info('mongo_connected', { database: mongoose.connection.name });
+  logger.info('mongo_connected', { database: mongoose.connection.name, env: env.NODE_ENV });
 
+  await seedDefaultUser();
   await researchQueue.start();
   startAlertScheduler();
+  startDataCleanupScheduler();
 
   const server = app.listen(env.API_PORT, () => {
     logger.info('api_listening', { port: env.API_PORT, env: env.NODE_ENV, version });
@@ -166,6 +193,7 @@ async function start() {
     server.closeIdleConnections?.();
     await researchQueue.stop();
     stopAlertScheduler();
+    stopDataCleanupScheduler();
     await mongoose.disconnect().catch(() => undefined);
     clearTimeout(force);
     logger.info('shutdown_complete');

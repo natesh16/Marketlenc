@@ -10,12 +10,26 @@ import { searchStocks } from '../pythonClient.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
+const searchCache = new Map<string, { at: number; data: unknown }>();
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
 
 router.get(
   '/search',
   asyncHandler(async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    res.json(await searchStocks(q));
+    const key = q.toUpperCase();
+    const now = Date.now();
+    const hit = searchCache.get(key);
+    if (hit && now - hit.at < SEARCH_CACHE_TTL_MS) {
+      return res.json(hit.data);
+    }
+    const data = await searchStocks(q);
+    if (searchCache.size >= 200) {
+      const oldestKey = searchCache.keys().next().value;
+      if (oldestKey !== undefined) searchCache.delete(oldestKey);
+    }
+    searchCache.set(key, { at: now, data });
+    res.json(data);
   }),
 );
 

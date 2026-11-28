@@ -42,6 +42,10 @@ type CacheEntry = { at: number; quote: LiveQuote };
 const cache = new Map<string, CacheEntry>();
 const lastPersisted = new Map<string, number>();
 const inFlightBatches = new Map<string, Promise<Map<string, LiveQuote>>>();
+const candleCache = new Map<string, { at: number; ttlMs: number; data: Record<string, unknown> }>();
+const inFlightCandles = new Map<string, Promise<Record<string, unknown>>>();
+let statusCache: { at: number; data: Record<string, unknown> } | null = null;
+let inFlightStatus: Promise<Record<string, unknown>> | null = null;
 
 function baseFromProvider(symbol: unknown): string {
   return String(symbol ?? '').toUpperCase().replace(/\.(NS|BO)$/, '');
@@ -197,25 +201,62 @@ export async function getCandles(symbol: string, interval: string, range: string
   const allowedRanges = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y']);
   const safeInterval = allowedIntervals.has(interval) ? interval : '5m';
   const safeRange = allowedRanges.has(range) ? range : '1d';
-  const payload = await fetchCandles(providerSymbol(base), safeInterval, safeRange);
-  return { ...payload, symbol: base, interval: safeInterval, range: safeRange };
+  const key = `${base}:${safeInterval}:${safeRange}`;
+  const now = Date.now();
+  const cached = candleCache.get(key);
+  if (cached && now - cached.at < cached.ttlMs) {
+    return cached.data;
+  }
+
+  let pending = inFlightCandles.get(key);
+  if (!pending) {
+    const ttlMs = safeInterval === '1h' || safeInterval === '1d' ? 120_000 : 30_000;
+    pending = fetchCandles(providerSymbol(base), safeInterval, safeRange)
+      .then((payload) => {
+        const result = { ...payload, symbol: base, interval: safeInterval, range: safeRange };
+        if (candleCache.size >= 200) {
+          const oldestKey = candleCache.keys().next().value;
+          if (oldestKey) candleCache.delete(oldestKey);
+        }
+        candleCache.set(key, { at: Date.now(), ttlMs, data: result });
+        return result;
+      })
+      .finally(() => {
+        inFlightCandles.delete(key);
+      });
+    inFlightCandles.set(key, pending);
+  }
+  return pending;
 }
 
 export async function getMarketStatus() {
-  const local = istNow();
-  try {
-    const upstream = await fetchMarketStatus();
-    return { ...upstream, local, source: 'python-service' };
-  } catch (error) {
-    return {
-      state: local.state,
-      is_open: local.isOpen,
-      is_trading_day: local.isTradingDay,
-      now_ist: local.nowIst,
-      time_label: local.timeLabel,
-      source: 'local-fallback',
-      error: error instanceof AppError ? error.message : 'Market status provider unavailable',
-      market_data: { provider: 'Yahoo Finance via yfinance (unofficial, delayed)' },
-    };
+  const now = Date.now();
+  if (statusCache && now - statusCache.at < 15_000) {
+    return statusCache.data;
   }
+  if (!inFlightStatus) {
+    inFlightStatus = (async () => {
+      const local = istNow();
+      try {
+        const upstream = await fetchMarketStatus();
+        const result = { ...upstream, local, source: 'python-service' };
+        statusCache = { at: Date.now(), data: result };
+        return result;
+      } catch (error) {
+        return {
+          state: local.state,
+          is_open: local.isOpen,
+          is_trading_day: local.isTradingDay,
+          now_ist: local.nowIst,
+          time_label: local.timeLabel,
+          source: 'local-fallback',
+          error: error instanceof AppError ? error.message : 'Market status provider unavailable',
+          market_data: { provider: 'Yahoo Finance via yfinance (unofficial, delayed)' },
+        };
+      } finally {
+        inFlightStatus = null;
+      }
+    })();
+  }
+  return inFlightStatus;
 }
