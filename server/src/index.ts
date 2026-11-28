@@ -17,7 +17,6 @@ import configRoutes from './services/config/configRoutes.js';
 import fundamentalRoutes from './services/fundamental/fundamentalRoutes.js';
 import authRoutes from './services/auth/authRoutes.js';
 import { requireAuth } from './middleware/auth.js';
-import { seedDefaultUser } from './services/auth/seedUser.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
 import { isRateLimitExempt } from './middleware/rateLimit.js';
 import { logger } from './utils/logger.js';
@@ -169,7 +168,6 @@ async function start() {
   });
   logger.info('mongo_connected', { database: mongoose.connection.name, env: env.NODE_ENV });
 
-  await seedDefaultUser();
   await researchQueue.start();
   startAlertScheduler();
   startDataCleanupScheduler();

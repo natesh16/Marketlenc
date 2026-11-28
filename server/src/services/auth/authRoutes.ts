@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { User } from '../../models/User.js';
+import { env } from '../../config/env.js';
 import { AppError, asyncHandler } from '../../middleware/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
@@ -9,6 +9,17 @@ import { generateStrongPassword, hashPassword, validatePasswordStrength, verifyP
 import { signAuthToken } from './token.js';
 
 const router = Router();
+
+const DEFAULT_USER_ID = 'marketlens-primary';
+let activePasswordHashPromise: Promise<string> | null = null;
+
+function getPasswordHash(): Promise<string> {
+  if (!activePasswordHashPromise) {
+    const initialPassword = env.AUTH_PASSWORD || 'MarketLenc@99181';
+    activePasswordHashPromise = hashPassword(initialPassword);
+  }
+  return activePasswordHashPromise;
+}
 
 const loginSchema = z.object({
   loginId: z.string().trim().min(1, 'Login ID is required').max(120),
@@ -41,51 +52,41 @@ router.post(
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
     const { loginId, password } = req.body as z.infer<typeof loginSchema>;
-    const user = await User.findOne({ loginId });
+    const expectedLoginId = env.AUTH_LOGIN_ID.trim() || 'marketlenc@5553';
+    const passwordHash = await getPasswordHash();
 
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    if (loginId !== expectedLoginId || !(await verifyPassword(password, passwordHash))) {
       throw new AppError(401, 'invalid_credentials', 'Invalid login ID or password');
     }
 
-    user.lastLoginAt = new Date();
-    await user.save();
-
     const token = signAuthToken({
-      id: user._id.toString(),
-      loginId: user.loginId,
-      role: user.role,
+      id: DEFAULT_USER_ID,
+      loginId: expectedLoginId,
+      role: 'admin',
     });
 
     res.json({
       token,
       user: {
-        id: user._id.toString(),
-        loginId: user.loginId,
-        role: user.role,
-        lastLoginAt: user.lastLoginAt,
+        id: DEFAULT_USER_ID,
+        loginId: expectedLoginId,
+        role: 'admin',
+        lastLoginAt: new Date().toISOString(),
       },
     });
   }),
 );
 
-router.get(
-  '/me',
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user!.id).select('-passwordHash').lean();
-    if (!user) {
-      throw new AppError(401, 'unauthorized', 'User account not found');
-    }
-    res.json({
-      user: {
-        id: user._id.toString(),
-        loginId: user.loginId,
-        role: user.role,
-        lastLoginAt: user.lastLoginAt ?? null,
-      },
-    });
-  }),
-);
+router.get('/me', requireAuth, (req, res) => {
+  res.json({
+    user: {
+      id: req.user!.id,
+      loginId: req.user!.loginId,
+      role: req.user!.role,
+      lastLoginAt: null,
+    },
+  });
+});
 
 router.get('/generate-password', (_req, res) => {
   res.json({
@@ -104,14 +105,12 @@ router.post(
       throw new AppError(422, 'weak_password', strength.errors.join('. '), strength.errors);
     }
 
-    const user = await User.findById(req.user!.id);
-    if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
+    const currentHash = await getPasswordHash();
+    if (!(await verifyPassword(currentPassword, currentHash))) {
       throw new AppError(401, 'invalid_credentials', 'Current password is incorrect');
     }
 
-    user.passwordHash = await hashPassword(newPassword);
-    await user.save();
-
+    activePasswordHashPromise = hashPassword(newPassword);
     res.json({ ok: true, message: 'Password updated successfully' });
   }),
 );

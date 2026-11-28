@@ -47,8 +47,8 @@ const schema = z.object({
     .transform((value) => value !== 'false'),
   AUTH_SECRET: z.string().optional().default(''),
   AUTH_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
-  AUTH_SEED_LOGIN_ID: z.string().optional().default('Marketlenc@1984'),
-  AUTH_SEED_PASSWORD: z.string().optional().default(''),
+  AUTH_LOGIN_ID: z.string().optional().default('marketlenc@5553'),
+  AUTH_PASSWORD: z.string().optional().default('MarketLenc@99181'),
   DATA_RETENTION_HOURS: z.coerce.number().positive().default(24),
   DATA_CLEANUP_INTERVAL_MS: z.coerce.number().int().min(60_000).default(15 * 60 * 1000),
 });

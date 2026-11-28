@@ -6,11 +6,10 @@ import {
   verifyPassword,
 } from '../src/services/auth/password.js';
 import { signAuthToken, verifyAuthToken } from '../src/services/auth/token.js';
-import { DEFAULT_SEED_LOGIN_ID } from '../src/services/auth/seedUser.js';
 
 describe('auth password utilities', () => {
   it('hashes passwords with unique salts and verifies correctly', async () => {
-    const plain = generateStrongPassword(16);
+    const plain = 'MarketLenc@99181';
     const hashA = await hashPassword(plain);
     const hashB = await hashPassword(plain);
 
@@ -41,14 +40,13 @@ describe('auth password utilities', () => {
 });
 
 describe('auth token utilities', () => {
-  it('signs and verifies access tokens for the seeded login ID', () => {
-    expect(DEFAULT_SEED_LOGIN_ID).toBe('Marketlenc@1984');
-    const token = signAuthToken({ id: 'user-1', loginId: DEFAULT_SEED_LOGIN_ID, role: 'admin' });
+  it('signs and verifies access tokens for marketlenc@5553', () => {
+    const token = signAuthToken({ id: 'marketlens-primary', loginId: 'marketlenc@5553', role: 'admin' });
     const payload = verifyAuthToken(token);
 
     expect(payload).not.toBeNull();
-    expect(payload?.sub).toBe('user-1');
-    expect(payload?.loginId).toBe('Marketlenc@1984');
+    expect(payload?.sub).toBe('marketlens-primary');
+    expect(payload?.loginId).toBe('marketlenc@5553');
     expect(payload?.role).toBe('admin');
 
     const tampered = `${token.slice(0, -1)}${token.endsWith('a') ? 'b' : 'a'}`;

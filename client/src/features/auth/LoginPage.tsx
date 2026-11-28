@@ -10,7 +10,7 @@ export default function LoginPage() {
   const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
   const redirectTarget = from?.pathname ? `${from.pathname}${from.search ?? ''}` : '/';
 
-  const [loginId, setLoginId] = useState('Marketlenc@1984');
+  const [loginId, setLoginId] = useState('marketlenc@5553');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -72,7 +72,7 @@ export default function LoginPage() {
               autoComplete="username"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
-              placeholder="Marketlenc@1984"
+              placeholder="marketlenc@5553"
               disabled={submitting}
               required
             />
@@ -108,9 +108,7 @@ export default function LoginPage() {
 
           <div className="auth-hint">
             <small className="muted">
-              Seeded Login ID: <code>Marketlenc@1984</code>. Passwords are stored using salted <code>scrypt</code>{' '}
-              hashing. Check the server startup log or <code>npm run seed</code> output if using an auto-generated
-              strong password.
+              Credentials are verified against salted <code>scrypt</code> password hashes.
             </small>
           </div>
         </form>
