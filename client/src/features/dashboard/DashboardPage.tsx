@@ -6,8 +6,9 @@ import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { useLiveQuotes } from '../../hooks/useLiveQuotes';
 import { useAlertsLive, useMarketStatus } from '../../hooks/useMarket';
+import { formatAlertEvent } from '../../lib/alerts';
 import { api } from '../../lib/api';
-import { changeClass, formatDateTime, money, relativeTime, safeUrl, signedPercent } from '../../lib/format';
+import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
 import type { AlertEvent, Quote, WatchlistItem } from '../../lib/types';
 
 const SUGGESTIONS = ['ITC', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK', 'SBIN'];
@@ -46,7 +47,9 @@ export default function DashboardPage() {
   });
 
   useAlertsLive((newEvent) => {
-    setEvents((prev) => [newEvent, ...prev.filter((item) => item._id !== newEvent._id)].slice(0, 6));
+    const eventId = newEvent._id ?? (newEvent as { id?: string }).id;
+    const normalized = eventId && !newEvent._id ? { ...newEvent, _id: eventId } : newEvent;
+    setEvents((prev) => [normalized, ...prev.filter((item) => item._id !== normalized._id)].slice(0, 6));
   });
 
   async function add(symbolToAdd?: string) {
@@ -272,23 +275,33 @@ export default function DashboardPage() {
           ) : (
             <ul className="event-list">
               {events.map((event) => {
-                const valueUrl = safeUrl(String((event.value as Record<string, unknown> | undefined)?.url ?? ''));
-                const match = event.message.match(/\s*—\s*(https?:\/\/\S+)\s*$/);
-                const url = valueUrl ?? (match ? safeUrl(match[1]) : null);
-                const text = match ? event.message.slice(0, match.index).trim() : event.message;
+                const formatted = formatAlertEvent(event);
                 return (
                   <li key={event._id} className={event.readAt ? 'read' : ''}>
                     <span className={`severity ${event.severity}`} />
                     <div>
-                      <strong>{event.title}</strong>
+                      <div className="event-head">
+                        <span className={`toast-badge ${formatted.tone}`}>{formatted.badge}</span>
+                      </div>
+                      <strong>{formatted.title}</strong>
                       <p className="muted">
-                        {text}{' '}
-                        {url && (
-                          <a href={url} target="_blank" rel="noreferrer">
+                        {formatted.message}{' '}
+                        {formatted.url && (
+                          <a href={formatted.url} target="_blank" rel="noreferrer">
                             Read article ↗
                           </a>
                         )}
                       </p>
+                      {formatted.details.length > 0 && (
+                        <div className="toast-details">
+                          {formatted.details.map((detail) => (
+                            <span key={detail.label} className="toast-detail">
+                              <span className="toast-detail-label">{detail.label}:</span>{' '}
+                              <span className={detail.tone ?? ''}>{detail.value}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <small>{relativeTime(event.createdAt)}{event.delivered ? ' · emailed' : ''}</small>
                     </div>
                   </li>

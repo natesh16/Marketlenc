@@ -1,10 +1,24 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { safeUrl } from '../lib/format';
+
+export interface ToastDetail {
+  label: string;
+  value: string;
+  tone?: 'positive' | 'negative' | 'neutral';
+}
 
 export interface ToastItem {
   id: number;
+  badge?: string;
   title: string;
   body?: string;
   tone?: 'info' | 'success' | 'warning' | 'error';
+  details?: ToastDetail[];
+  actionHref?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  secondaryLabel?: string;
+  timestamp?: string;
 }
 
 interface ToastContextValue {
@@ -26,7 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (toast: Omit<ToastItem, 'id'>) => {
       const id = nextId++;
       setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
-      window.setTimeout(() => dismiss(id), 5500);
+      window.setTimeout(() => dismiss(id), 7000);
     },
     [dismiss],
   );
@@ -36,22 +50,62 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {toasts.length > 0 && (
         <div className="toast-stack" aria-live="polite">
-          {toasts.map((item) => (
-            <div key={item.id} className={`toast toast-${item.tone ?? 'info'}`}>
-              <div className="toast-body">
-                <strong>{item.title}</strong>
-                {item.body && <p>{item.body}</p>}
+          {toasts.map((item) => {
+            const href = safeUrl(item.actionHref);
+            return (
+              <div key={item.id} className={`toast toast-${item.tone ?? 'info'}`}>
+                <div className="toast-body">
+                  {(item.badge || item.timestamp) && (
+                    <div className="toast-meta">
+                      {item.badge && <span className={`toast-badge ${item.tone ?? 'info'}`}>{item.badge}</span>}
+                      {item.timestamp && <small className="toast-time">{item.timestamp}</small>}
+                    </div>
+                  )}
+                  <strong>{item.title}</strong>
+                  {item.body && <p>{item.body}</p>}
+                  {item.details && item.details.length > 0 && (
+                    <div className="toast-details">
+                      {item.details.map((detail) => (
+                        <span key={detail.label} className="toast-detail">
+                          <span className="toast-detail-label">{detail.label}:</span>{' '}
+                          <span className={detail.tone ?? ''}>{detail.value}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {(href || item.onAction) && (
+                    <div className="toast-actions">
+                      {href && (
+                        <a className="toast-link" href={href} target="_blank" rel="noreferrer">
+                          {item.actionLabel ?? 'Read article ↗'}
+                        </a>
+                      )}
+                      {item.onAction && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            item.onAction?.();
+                            dismiss(item.id);
+                          }}
+                        >
+                          {item.secondaryLabel ?? 'View alerts →'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="toast-close"
+                  aria-label="Dismiss notification"
+                  onClick={() => dismiss(item.id)}
+                >
+                  ×
+                </button>
               </div>
-              <button
-                type="button"
-                className="toast-close"
-                aria-label="Dismiss notification"
-                onClick={() => dismiss(item.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </ToastContext.Provider>

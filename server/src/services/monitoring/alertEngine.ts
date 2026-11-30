@@ -22,6 +22,198 @@ function numberParam(params: unknown, key: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+const RULE_TITLES: Record<string, string> = {
+  price_above: 'Price Above Target',
+  price_below: 'Price Below Target',
+  change_pct_above: 'Intraday Surge',
+  change_pct_below: 'Intraday Drop',
+  year_high_break: '52-Week High Test',
+  year_low_break: '52-Week Low Test',
+  rsi_above: 'RSI Overbought',
+  rsi_below: 'RSI Oversold',
+  news_mention: 'Market News',
+};
+
+export function ruleTargetValue(rule: Pick<AlertRuleDocument, 'type' | 'params'>, quote?: LiveQuote): number | null {
+  switch (rule.type) {
+    case 'price_above':
+    case 'price_below':
+      return numberParam(rule.params, 'level', NaN) || null;
+    case 'change_pct_above':
+    case 'change_pct_below':
+      return numberParam(rule.params, 'thresholdPct', NaN) || null;
+    case 'rsi_above':
+    case 'rsi_below':
+      return numberParam(rule.params, 'threshold', NaN) || null;
+    case 'year_high_break':
+      return quote?.year_high != null && Number.isFinite(Number(quote.year_high)) ? Number(quote.year_high) : null;
+    case 'year_low_break':
+      return quote?.year_low != null && Number.isFinite(Number(quote.year_low)) ? Number(quote.year_low) : null;
+    default:
+      return null;
+  }
+}
+
+export function formatNewsHeadlineMessage(item: Pick<PythonNewsItem, 'publisher' | 'published_at'>): string {
+  const publisher = item.publisher?.trim() || 'Market news';
+  if (!item.published_at) return `Published by ${publisher}`;
+  const parsed = new Date(item.published_at);
+  if (Number.isNaN(parsed.getTime())) return `Published by ${publisher}`;
+  const formatted = parsed.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return `Published by ${publisher} · ${formatted} IST`;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function safeHref(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatInr(value: unknown): string {
+  const n = Number(value);
+  return Number.isFinite(n)
+    ? `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—';
+}
+
+function buildRuleAlertEmail(
+  rule: Pick<AlertRuleDocument, 'symbol' | 'type' | 'params'>,
+  quote: LiveQuote,
+  evaluation: AlertEvaluation,
+): { subject: string; text: string; html: string } {
+  const ruleLabel = RULE_TITLES[rule.type] ?? rule.type.replace(/_/g, ' ');
+  const target = ruleTargetValue(rule, quote);
+  const targetStr =
+    target == null
+      ? '—'
+      : rule.type.startsWith('change_pct')
+        ? `${rule.type === 'change_pct_below' ? '-' : '+'}${Math.abs(target).toFixed(2)}%`
+        : rule.type.startsWith('rsi')
+          ? target.toFixed(1)
+          : formatInr(target);
+  const changeNum = Number(quote.change_pct);
+  const changeStr = Number.isFinite(changeNum) ? `${changeNum > 0 ? '+' : ''}${changeNum.toFixed(2)}%` : '—';
+  const subject = `MarketLens Alert · ${rule.symbol} (${ruleLabel})`;
+
+  const text = [
+    `${rule.symbol} — ${ruleLabel}`,
+    evaluation.message,
+    '',
+    `Current Price: ${formatInr(quote.price)}`,
+    `Day Change: ${changeStr}`,
+    `Trigger Target: ${targetStr}`,
+    `Day Range: ${formatInr(quote.day_low)} – ${formatInr(quote.day_high)}`,
+    quote.rsi14 != null ? `RSI-14: ${Number(quote.rsi14).toFixed(1)}` : null,
+    `Time (IST): ${istNow().timeLabel}`,
+    '',
+    'MarketLens · Evidence-first Indian equity monitoring (not investment advice).',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const severityColor = evaluation.severity === 'critical' ? '#b91c1c' : evaluation.severity === 'warning' ? '#b45309' : '#1d4ed8';
+  const changeColor = Number.isFinite(changeNum) && changeNum > 0 ? '#047857' : Number.isFinite(changeNum) && changeNum < 0 ? '#b91c1c' : '#475569';
+
+  const html = `
+  <div style="font-family:Inter,Segoe UI,Arial,sans-serif;background:#f4f7fb;padding:24px;color:#172033;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+      <div style="padding:18px 22px;background:#101c35;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#93b4ff;font-weight:700;">MarketLens Alert</div>
+        <div style="font-size:20px;font-weight:700;margin-top:4px;">${escapeHtml(rule.symbol)} · ${escapeHtml(ruleLabel)}</div>
+      </div>
+      <div style="padding:20px 22px;">
+        <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;background:#f8fafc;border:1px solid #e2e8f0;color:${severityColor};">
+          ${escapeHtml(evaluation.severity)}
+        </span>
+        <p style="margin:12px 0 18px;font-size:14px;line-height:1.55;color:#172033;">${escapeHtml(evaluation.message)}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+          <tr>
+            <td style="padding:10px 12px;color:#68758b;border-bottom:1px solid #e2e8f0;">Current Price</td>
+            <td style="padding:10px 12px;font-weight:700;text-align:right;border-bottom:1px solid #e2e8f0;">${escapeHtml(formatInr(quote.price))}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;color:#68758b;border-bottom:1px solid #e2e8f0;">Day Change</td>
+            <td style="padding:10px 12px;font-weight:700;text-align:right;color:${changeColor};border-bottom:1px solid #e2e8f0;">${escapeHtml(changeStr)}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;color:#68758b;border-bottom:1px solid #e2e8f0;">Alert Target</td>
+            <td style="padding:10px 12px;font-weight:700;text-align:right;border-bottom:1px solid #e2e8f0;">${escapeHtml(targetStr)}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;color:#68758b;">Day Range</td>
+            <td style="padding:10px 12px;font-weight:600;text-align:right;">${escapeHtml(`${formatInr(quote.day_low)} – ${formatInr(quote.day_high)}`)}</td>
+          </tr>
+        </table>
+        <p style="margin:16px 0 0;font-size:11px;color:#68758b;">Observed at ${escapeHtml(istNow().timeLabel)} IST · MarketLens automated monitoring</p>
+      </div>
+    </div>
+  </div>`.trim();
+
+  return { subject, text, html };
+}
+
+function buildNewsAlertEmail(
+  symbol: string,
+  items: Array<{ item: PythonNewsItem }>,
+): { subject: string; text: string; html: string } {
+  const subject = `MarketLens News · ${symbol} (${items.length} new)`;
+  const text = [
+    `${symbol} — ${items.length} new market headline(s)`,
+    '',
+    ...items.map(({ item }, i) => `${i + 1}. ${item.title}\n   ${formatNewsHeadlineMessage(item)}`),
+    '',
+    'Open MarketLens Alerts to read the linked articles.',
+  ].join('\n');
+
+  const cardsHtml = items
+    .map(({ item }) => {
+      const href = safeHref(item.url);
+      const linkHtml = href
+        ? `<a href="${escapeHtml(href)}" style="display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:none;">Read full article &rarr;</a>`
+        : '';
+      return `
+        <div style="padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:10px;">
+          <div style="font-size:14px;font-weight:700;color:#172033;line-height:1.4;">${escapeHtml(item.title)}</div>
+          <div style="font-size:12px;color:#68758b;margin-top:4px;">${escapeHtml(formatNewsHeadlineMessage(item))}</div>
+          ${linkHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  const html = `
+  <div style="font-family:Inter,Segoe UI,Arial,sans-serif;background:#f4f7fb;padding:24px;color:#172033;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+      <div style="padding:18px 22px;background:#101c35;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#93b4ff;font-weight:700;">MarketLens News Alert</div>
+        <div style="font-size:20px;font-weight:700;margin-top:4px;">${escapeHtml(symbol)} · ${items.length} new headline${items.length === 1 ? '' : 's'}</div>
+      </div>
+      <div style="padding:20px 22px;">
+        ${cardsHtml}
+        <p style="margin:10px 0 0;font-size:11px;color:#68758b;">MarketLens automated news tracking · Click any headline link above to open the source article.</p>
+      </div>
+    </div>
+  </div>`.trim();
+
+  return { subject, text, html };
+}
+
 export function evaluateRule(rule: Pick<AlertRuleDocument, 'type' | 'params'>, quote: LiveQuote): AlertEvaluation {
   const price = Number(quote.price);
   const changePct = Number(quote.change_pct);
@@ -218,20 +410,23 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
             symbol: target.symbol,
             type: 'news_mention',
             severity: 'info',
-            title: `${target.symbol} news · ${item.title}`,
-            message: `${item.publisher ?? 'Market news'}${item.published_at ? ` (${item.published_at})` : ''} — ${item.url}`,
+            title: `${target.symbol} · ${item.title}`,
+            message: formatNewsHeadlineMessage(item),
             value: item,
             dedupeKey,
           });
           createdIds.push(event._id);
           triggered += 1;
           eventBus.emitAlert({
+            _id: String(event._id),
             id: String(event._id),
             symbol: event.symbol,
             type: event.type,
             severity: event.severity,
             title: event.title,
             message: event.message,
+            value: event.value,
+            readAt: event.readAt,
             createdAt: event.createdAt,
           });
         } catch (error) {
@@ -245,16 +440,9 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
         if (target.ruleId) {
           await AlertRule.updateOne({ _id: target.ruleId }, { $set: { lastTriggeredAt: new Date() } });
         }
-        const emailBody = [
-          `New market news detected for ${target.symbol}:`,
-          '',
-          ...fresh.map(
-            ({ item }, i) =>
-              `${i + 1}. ${item.title}\n   Source: ${item.publisher ?? 'Unknown'} | ${item.published_at ?? 'Recent'}\n   Link: ${item.url}`,
-          ),
-        ].join('\n');
+        const email = buildNewsAlertEmail(target.symbol, fresh);
         const delivery = target.notifyEmail
-          ? await deliverAlertEmail(`MarketLens news alert · ${target.symbol} (${fresh.length} new)`, emailBody)
+          ? await deliverAlertEmail(email.subject, email.text, email.html)
           : { delivered: false, note: 'Email disabled for this rule' };
         await AlertEvent.updateMany(
           { _id: { $in: createdIds } },
@@ -294,34 +482,53 @@ export async function runAlertSweep(options: { force?: boolean } = {}) {
 
       const dedupeKey = `${String(rule._id)}:${rule.type}:${evaluation.bucket}`;
       try {
+        const ruleLabel = RULE_TITLES[rule.type] ?? rule.type.replace(/_/g, ' ');
+        const targetValue = ruleTargetValue(rule, quote);
         const event = await AlertEvent.create({
           ruleId: rule._id,
           symbol: rule.symbol,
           type: rule.type,
           severity: evaluation.severity,
-          title: `${rule.symbol} alert · ${rule.type.replace(/_/g, ' ')}`,
+          title: `${rule.symbol} · ${ruleLabel}`,
           message: evaluation.message,
-          value: { observed: evaluation.value, price: quote.price, changePct: quote.change_pct, rsi14: quote.rsi14 },
+          value: {
+            observed: evaluation.value,
+            target: targetValue,
+            price: quote.price,
+            previousClose: quote.previous_close ?? null,
+            changePct: quote.change_pct ?? null,
+            dayHigh: quote.day_high ?? null,
+            dayLow: quote.day_low ?? null,
+            yearHigh: quote.year_high ?? null,
+            yearLow: quote.year_low ?? null,
+            rsi14: quote.rsi14 ?? null,
+            asOf: quote.as_of ?? null,
+          },
           dedupeKey,
         });
         await AlertRule.updateOne({ _id: rule._id }, { $set: { lastTriggeredAt: new Date() } });
         triggered += 1;
 
+        const email = buildRuleAlertEmail(rule, quote, evaluation);
         const delivery = rule.notifyEmail
-          ? await deliverAlertEmail(`MarketLens alert · ${rule.symbol}`, evaluation.message)
+          ? await deliverAlertEmail(email.subject, email.text, email.html)
           : { delivered: false, note: 'Email disabled for this rule' };
-        if (delivery.delivered) {
-          await AlertEvent.updateOne({ _id: event._id }, { $set: { delivered: true, deliveryNote: delivery.note } });
-        } else {
-          await AlertEvent.updateOne({ _id: event._id }, { $set: { delivered: false, deliveryNote: delivery.note } });
-        }
+        await AlertEvent.updateOne(
+          { _id: event._id },
+          { $set: { delivered: delivery.delivered, deliveryNote: delivery.note } },
+        );
         eventBus.emitAlert({
+          _id: String(event._id),
           id: String(event._id),
           symbol: event.symbol,
           type: event.type,
           severity: event.severity,
           title: event.title,
           message: event.message,
+          value: event.value,
+          delivered: delivery.delivered,
+          deliveryNote: delivery.note,
+          readAt: event.readAt,
           createdAt: event.createdAt,
         });
       } catch (error) {

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import ChangePasswordModal from '../features/auth/ChangePasswordModal';
-import { formatTime } from '../lib/format';
+import { formatAlertEvent } from '../lib/alerts';
+import { formatTime, relativeTime } from '../lib/format';
 import { useAlertsLive, useMarketStatus } from '../hooks/useMarket';
 import { useToast } from './ToastContext';
 
@@ -15,14 +16,23 @@ const stateLabel: Record<string, string> = {
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const { status } = useMarketStatus();
   const { pushToast } = useToast();
   const { unread, connected: alertsConnected } = useAlertsLive((event) => {
+    const formatted = formatAlertEvent(event);
     pushToast({
-      title: event.title,
-      body: event.message,
-      tone: event.severity === 'critical' ? 'error' : event.severity === 'warning' ? 'warning' : 'info',
+      badge: formatted.badge,
+      title: formatted.title,
+      body: formatted.message,
+      tone: formatted.tone,
+      details: formatted.details,
+      actionHref: formatted.url ?? undefined,
+      actionLabel: 'Read article ↗',
+      secondaryLabel: 'View alerts →',
+      onAction: () => navigate('/alerts'),
+      timestamp: event.createdAt ? relativeTime(event.createdAt) : 'Just now',
     });
   });
   const state = status?.state ?? 'CLOSED';

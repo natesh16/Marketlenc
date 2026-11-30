@@ -409,14 +409,44 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--brand
 .stock-badge { padding: 1px 6px; border-radius: 999px; background: var(--positive-soft); color: var(--positive); font-weight: 600; font-size: 10px; }
 
 .refresh-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 80; display: flex; flex-direction: column; gap: 10px; max-width: min(380px, calc(100vw - 36px)); }
-.toast { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16); border-left: 4px solid var(--brand); }
+.quote-inline {
+  margin-top: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+.quote-inline-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.quote-inline-top > div { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.quote-inline-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; font-weight: 700; }
+.quote-inline-price { font-size: 15px; color: var(--ink); font-weight: 700; }
+.quote-inline-change { font-size: 12px; font-weight: 700; }
+.quote-inline-name { font-size: 11px; color: var(--ink-soft); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-inline-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.quote-inline-stale { color: var(--warning); font-weight: 700; }
+
+.event-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+
+.toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 80; display: flex; flex-direction: column; gap: 10px; max-width: min(410px, calc(100vw - 36px)); }
+.toast { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 13px 15px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16); border-left: 4px solid var(--brand); }
 .toast-warning { border-left-color: var(--warning); }
 .toast-error { border-left-color: var(--negative); }
 .toast-success { border-left-color: var(--positive); }
-.toast-body { min-width: 0; }
-.toast-body strong { display: block; font-size: 13px; color: var(--ink); }
-.toast-body p { margin: 3px 0 0; font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.toast-body { min-width: 0; flex: 1; }
+.toast-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.toast-badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; background: var(--brand-soft); color: var(--brand-dark); }
+.toast-badge.warning { background: var(--warning-soft); color: var(--warning); }
+.toast-badge.error { background: var(--negative-soft); color: var(--negative); }
+.toast-badge.success { background: var(--positive-soft); color: var(--positive); }
+.toast-time { color: var(--muted); font-size: 11px; }
+.toast-body strong { display: block; font-size: 13px; color: var(--ink); line-height: 1.35; }
+.toast-body p { margin: 4px 0 0; font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.toast-details { display: flex; flex-wrap: wrap; gap: 5px 10px; margin-top: 7px; padding: 6px 8px; border-radius: 8px; background: var(--surface-soft); border: 1px solid var(--border); font-size: 11px; }
+.toast-detail { color: var(--ink); font-weight: 600; }
+.toast-detail-label { color: var(--muted); font-weight: 500; }
+.toast-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.toast-link { font-size: 12px; font-weight: 600; color: var(--brand); }
 .toast-close { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
 .toast-close:hover { color: var(--ink); }
 

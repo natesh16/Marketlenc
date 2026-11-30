@@ -6,7 +6,7 @@ export interface DeliveryResult {
   note: string;
 }
 
-export async function deliverAlertEmail(subject: string, text: string): Promise<DeliveryResult> {
+export async function deliverAlertEmail(subject: string, text: string, html?: string): Promise<DeliveryResult> {
   if (!env.ALERT_EMAIL_ENABLED) return { delivered: false, note: 'Email alerts disabled by configuration' };
   if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL || !env.ALERT_EMAIL_TO) {
     return { delivered: false, note: 'Email transport not configured (RESEND_API_KEY / RESEND_FROM_EMAIL / ALERT_EMAIL_TO)' };
@@ -23,6 +23,7 @@ export async function deliverAlertEmail(subject: string, text: string): Promise<
         to: env.ALERT_EMAIL_TO.split(',').map((item) => item.trim()).filter(Boolean),
         subject,
         text,
+        ...(html ? { html } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });

@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { useAlertsLive } from '../../hooks/useMarket';
+import { formatAlertEvent } from '../../lib/alerts';
 import { api } from '../../lib/api';
-import { formatDateTime, relativeTime, safeUrl } from '../../lib/format';
-import type { AlertEvent, AlertRule, WatchlistItem } from '../../lib/types';
+import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
+import type { AlertEvent, AlertRule, Quote, StockSearchResult, WatchlistItem } from '../../lib/types';
 
 const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string; inputType?: 'number' | 'text'; optional?: boolean }> = [
   { value: 'price_above', label: 'Price at or above', param: 'level', placeholder: 'e.g. 450', hint: 'Absolute price level in INR' },
@@ -31,6 +32,12 @@ export default function AlertsPage() {
   const [notice, setNotice] = useState('');
 
   const [symbol, setSymbol] = useState('');
+  const [selectedStock, setSelectedStock] = useState<StockSearchResult | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+  const pickedSymbolRef = useRef<string | null>(null);
+
   const [type, setType] = useState('price_above');
   const [value, setValue] = useState('');
   const [cooldown, setCooldown] = useState(60);
@@ -38,6 +45,51 @@ export default function AlertsPage() {
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
 
   const selectedType = useMemo(() => RULE_TYPES.find((item) => item.value === type) ?? RULE_TYPES[0], [type]);
+
+  useEffect(() => {
+    const clean = symbol.trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+    const isPicked = pickedSymbolRef.current === clean;
+    if (!clean || (!isPicked && clean.length < 2) || !/^[A-Z0-9&._-]{1,24}$/.test(clean)) {
+      setQuote(null);
+      setQuoteError('');
+      setQuoteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const delayMs = isPicked ? 0 : 350;
+    const timer = window.setTimeout(async () => {
+      setQuoteLoading(true);
+      setQuoteError('');
+      try {
+        const payload = await api.get<{ quote: Quote }>(`/market/quotes/${encodeURIComponent(clean)}`);
+        if (cancelled) return;
+        const fetched = payload.quote;
+        if (!fetched || fetched.error || fetched.price == null) {
+          setQuote(null);
+          setQuoteError(`Current price unavailable for ${clean}`);
+        } else {
+          setQuote(fetched);
+          setQuoteError('');
+        }
+      } catch {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError(`Could not fetch current price for ${clean}`);
+        }
+      } finally {
+        if (!cancelled) {
+          setQuoteLoading(false);
+          if (isPicked) pickedSymbolRef.current = null;
+        }
+      }
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [symbol]);
 
   const load = useCallback(async () => {
     try {
@@ -64,7 +116,9 @@ export default function AlertsPage() {
   });
 
   useAlertsLive((newEvent) => {
-    setEvents((prev) => [newEvent, ...prev.filter((row) => row._id !== newEvent._id)].slice(0, 100));
+    const eventId = newEvent._id ?? (newEvent as { id?: string }).id;
+    const normalized = eventId && !newEvent._id ? { ...newEvent, _id: eventId } : newEvent;
+    setEvents((prev) => [normalized, ...prev.filter((row) => row._id !== normalized._id)].slice(0, 100));
     setUnread((count) => count + 1);
   });
 
@@ -232,11 +286,54 @@ export default function AlertsPage() {
             Symbol
             <StockSearchInput
               value={symbol}
-              onChange={setSymbol}
+              onChange={(next) => {
+                setSymbol(next);
+                if (selectedStock && selectedStock.symbol.toUpperCase() !== next.trim().toUpperCase()) {
+                  setSelectedStock(null);
+                }
+              }}
+              onSelect={(item) => {
+                pickedSymbolRef.current = item.symbol.trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+                setSelectedStock(item);
+                setSymbol(item.symbol);
+              }}
               placeholder="Search stock or company (e.g. ITC, TCS)"
               required
               watchlistSymbols={watchlist.map((item) => item.symbol)}
             />
+            {(quoteLoading || quote || quoteError) && (
+              <div className="quote-inline" aria-live="polite">
+                {quoteLoading && !quote ? (
+                  <span className="muted">Fetching current trading price…</span>
+                ) : quote && quote.price != null ? (
+                  <>
+                    <div className="quote-inline-top">
+                      <div>
+                        <span className="quote-inline-label">Current trading price</span>
+                        <strong className="quote-inline-price">{money(quote.price, quote.currency ?? 'INR')}</strong>
+                        <span className={`quote-inline-change ${changeClass(quote.change_pct)}`}>
+                          {signedPercent(quote.change_pct)}
+                        </span>
+                      </div>
+                      {selectedStock?.name && <span className="quote-inline-name">{selectedStock.name}</span>}
+                    </div>
+                    <div className="quote-inline-meta">
+                      {quote.previous_close != null && <span>Prev close: {money(quote.previous_close)}</span>}
+                      {quote.day_low != null && quote.day_high != null && (
+                        <span>Day: {money(quote.day_low)} – {money(quote.day_high)}</span>
+                      )}
+                      {quote.rsi14 != null && <span>RSI-14: {Number(quote.rsi14).toFixed(1)}</span>}
+                      {quote.year_low != null && quote.year_high != null && (
+                        <span>52W: {money(quote.year_low)} – {money(quote.year_high)}</span>
+                      )}
+                      {quote.is_stale && <span className="quote-inline-stale">Snapshot</span>}
+                    </div>
+                  </>
+                ) : (
+                  <span className="muted">{quoteError}</span>
+                )}
+              </div>
+            )}
           </label>
           <label>
             Condition
@@ -419,20 +516,34 @@ export default function AlertsPage() {
         ) : (
           <ul className="event-list detailed">
             {visibleEvents.map((event) => {
-              const { text, url } = splitAlertMessage(event);
+              const formatted = formatAlertEvent(event);
               return (
                 <li key={event._id} className={event.readAt ? 'read' : ''}>
                   <span className={`severity ${event.severity}`} aria-label={severityLabel[event.severity] ?? event.severity} />
                   <div>
-                    <strong>{event.title}</strong>
-                    <p>{text}</p>
+                    <div className="event-head">
+                      <span className={`toast-badge ${formatted.tone}`}>{formatted.badge}</span>
+                      <span className="muted small">{severityLabel[event.severity] ?? event.severity}</span>
+                    </div>
+                    <strong>{formatted.title}</strong>
+                    <p>{formatted.message}</p>
+                    {formatted.details.length > 0 && (
+                      <div className="toast-details">
+                        {formatted.details.map((detail) => (
+                          <span key={detail.label} className="toast-detail">
+                            <span className="toast-detail-label">{detail.label}:</span>{' '}
+                            <span className={detail.tone ?? ''}>{detail.value}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <small className="muted">
-                      {formatDateTime(event.createdAt)} · {severityLabel[event.severity] ?? event.severity} ·{' '}
+                      {formatDateTime(event.createdAt)} ·{' '}
                       {event.delivered ? `emailed (${event.deliveryNote ?? 'delivered'})` : event.deliveryNote ?? 'not emailed'}
                     </small>
                     <div className="inline-actions">
-                      {url && (
-                        <a className="text-link" href={url} target="_blank" rel="noreferrer">
+                      {formatted.url && (
+                        <a className="text-link" href={formatted.url} target="_blank" rel="noreferrer">
                           Read article ↗
                         </a>
                       )}
@@ -451,12 +562,4 @@ export default function AlertsPage() {
       </section>
     </div>
   );
-}
-
-function splitAlertMessage(event: AlertEvent): { text: string; url: string | null } {
-  const valueUrl = safeUrl(String((event.value as Record<string, unknown> | undefined)?.url ?? ''));
-  const match = event.message.match(/\s*—\s*(https?:\/\/\S+)\s*$/);
-  const inlineUrl = match ? safeUrl(match[1]) : null;
-  const text = match ? event.message.slice(0, match.index).trim() : event.message;
-  return { text, url: valueUrl ?? inlineUrl };
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluateRule,
+  formatNewsHeadlineMessage,
   isRecentNews,
   matchesNewsKeywords,
   newsArticleDedupeKey,
+  ruleTargetValue,
 } from '../src/services/monitoring/alertEngine.js';
 import type { LiveQuote } from '../src/services/market/quoteService.js';
 
@@ -67,5 +69,21 @@ describe('alert rule evaluation', () => {
     expect(isRecentNews('2026-11-27T08:00:00Z', 48, now)).toBe(true);
     expect(isRecentNews('2026-11-20T08:00:00Z', 48, now)).toBe(false);
     expect(isRecentNews(undefined, 48, now)).toBe(true);
+  });
+
+  it('formats news alert messages cleanly without raw URLs', () => {
+    const msg = formatNewsHeadlineMessage({
+      publisher: 'Economic Times',
+      published_at: '2026-11-30T04:45:00Z',
+    });
+    expect(msg).toContain('Published by Economic Times');
+    expect(msg).not.toMatch(/https?:\/\//);
+  });
+
+  it('extracts rule target values for price, percentage, RSI, and 52-week rules', () => {
+    expect(ruleTargetValue({ type: 'price_above', params: { level: 450 } }, quote)).toBe(450);
+    expect(ruleTargetValue({ type: 'change_pct_below', params: { thresholdPct: 3 } }, quote)).toBe(3);
+    expect(ruleTargetValue({ type: 'rsi_above', params: { threshold: 70 } }, quote)).toBe(70);
+    expect(ruleTargetValue({ type: 'year_high_break', params: {} }, quote)).toBe(420.2);
   });
 });
