@@ -63,7 +63,20 @@ export default function AlertsPage() {
     activeSymbols: monitoredSymbols,
     lastCheckedAt: monitorLastCheckedAt,
     connected: monitorConnected,
+    refresh: refreshMonitor,
   } = useAlertMonitor();
+  const activePriceSymbols = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          rules
+            .filter((rule) => rule.enabled && rule.type !== 'news_mention')
+            .map((rule) => rule.symbol),
+        ),
+      ),
+    [rules],
+  );
+  const monitoredCount = loading ? monitoredSymbols.length : activePriceSymbols.length;
   const displayQuote = (cleanSymbol ? liveFormQuotes[cleanSymbol] ?? monitorQuotes[cleanSymbol] : undefined) ?? quote;
 
   useEffect(() => {
@@ -176,7 +189,7 @@ export default function AlertsPage() {
       });
       setNotice(`Alert rule created for ${target}.`);
       setValue('');
-      await load();
+      await Promise.all([load(), refreshMonitor()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the alert rule');
     } finally {
@@ -188,6 +201,7 @@ export default function AlertsPage() {
     try {
       await api.patch(`/alerts/rules/${rule._id}`, { enabled: !rule.enabled });
       setRules((previous) => previous.map((row) => (row._id === rule._id ? { ...row, enabled: !row.enabled } : row)));
+      void refreshMonitor();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the rule');
     }
@@ -198,6 +212,7 @@ export default function AlertsPage() {
     try {
       await api.del(`/alerts/rules/${rule._id}`);
       setRules((previous) => previous.filter((row) => row._id !== rule._id));
+      void refreshMonitor();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not delete the rule');
     }
@@ -490,10 +505,10 @@ export default function AlertsPage() {
             <p className="muted">{rules.length} rule(s) configured.</p>
           </div>
           <div className="result-actions">
-            <span className={`live-pill ${monitorConnected && monitoredSymbols.length > 0 ? 'on' : ''}`}>
+            <span className={`live-pill ${monitorConnected && monitoredCount > 0 ? 'on' : ''}`}>
               <span className="live-dot" aria-hidden />
-              {monitoredSymbols.length > 0
-                ? `Monitoring ${monitoredSymbols.length} stock${monitoredSymbols.length === 1 ? '' : 's'} · 1s`
+              {monitoredCount > 0
+                ? `Monitoring ${monitoredCount} stock${monitoredCount === 1 ? '' : 's'} · 1s`
                 : 'No active price rules'}
             </span>
             {monitorLastCheckedAt && (

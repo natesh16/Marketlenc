@@ -21,7 +21,7 @@ import StatGrid from '../../components/StatGrid';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useModal } from '../../hooks/useModal';
 import { api, apiUrl } from '../../lib/api';
-import { changeClass, formatDateTime, money, percent, signedPercent } from '../../lib/format';
+import { changeClass, compactNumber, formatDateTime, money, number, percent, signedPercent } from '../../lib/format';
 
 interface FundamentalPayload {
   symbol: string;
@@ -69,6 +69,16 @@ const PIE_COLORS = ['#2563eb', '#047857', '#d97706', '#64748b'];
 function fmtNum(val: number | null | undefined, suffix = ''): string {
   if (val == null || !Number.isFinite(Number(val))) return '—';
   return `${Number(val).toFixed(2)}${suffix}`;
+}
+
+function formatStatementCell(column: string, value: unknown): string {
+  if (value == null || value === '') return '—';
+  if (column === 'period') return String(value);
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(value);
+  if (column.includes('eps')) return number(numeric, 2);
+  if (column.includes('shares')) return compactNumber(numeric);
+  return `₹${compactNumber(numeric)}`;
 }
 
 export default function FundamentalPage() {
@@ -299,8 +309,8 @@ export default function FundamentalPage() {
                     <BarChart data={annualPnl}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                      <YAxis tick={{ fontSize: 11 }} width={76} tickFormatter={(val) => compactNumber(val)} />
+                      <Tooltip formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]} />
                       <Legend />
                       <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="net_income" name="Net Income" fill="#047857" radius={[4, 4, 0, 0]} />
@@ -321,8 +331,8 @@ export default function FundamentalPage() {
                     <LineChart data={quarters}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                      <YAxis tick={{ fontSize: 11 }} width={76} tickFormatter={(val) => compactNumber(val)} />
+                      <Tooltip formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]} />
                       <Legend />
                       <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
                       <Line type="monotone" dataKey="net_income" name="Net Income" stroke="#047857" strokeWidth={2} dot={{ r: 3 }} />
@@ -381,12 +391,22 @@ export default function FundamentalPage() {
 
           <section className="card">
             <h2>3-Year Annual Financial Summary</h2>
-            <DataTable rows={annualPnl} onOpen={open} empty="No annual statement rows available." />
+            <DataTable
+              rows={annualPnl}
+              formatCell={formatStatementCell}
+              onOpen={open}
+              empty="No annual statement rows available."
+            />
           </section>
 
           <section className="card">
             <h2>Quarterly Financial Performance</h2>
-            <DataTable rows={quarters} onOpen={open} empty="No quarterly statement rows available." />
+            <DataTable
+              rows={quarters}
+              formatCell={formatStatementCell}
+              onOpen={open}
+              empty="No quarterly statement rows available."
+            />
           </section>
         </>
       )}

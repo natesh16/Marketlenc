@@ -66,8 +66,12 @@ export function useAlertsLive(onAlert?: (event: AlertEvent) => void) {
     source.onerror = () => setConnected(false);
     const onSnapshot = (event: MessageEvent) => {
       try {
-        const payload = JSON.parse(event.data) as { events?: AlertEvent[] };
-        setUnread((payload.events ?? []).filter((item) => !item.readAt).length);
+        const payload = JSON.parse(event.data) as { events?: AlertEvent[]; unread?: number };
+        if (typeof payload.unread === 'number') {
+          setUnread(payload.unread);
+        } else if (payload.events && payload.events.length < 20) {
+          setUnread(payload.events.filter((item) => !item.readAt).length);
+        }
       } catch {
         // ignore
       }
@@ -181,6 +185,15 @@ export function useAlertMonitor() {
   });
   const [connected, setConnected] = useState(false);
 
+  const refresh = useCallback(async () => {
+    try {
+      const payload = await apiGet<AlertMonitorSnapshot>('/alerts/monitor');
+      setSnapshot(payload);
+    } catch {
+      // Non-critical; SSE will hydrate.
+    }
+  }, []);
+
   useEffect(() => {
     let disposed = false;
 
@@ -217,5 +230,5 @@ export function useAlertMonitor() {
     };
   }, []);
 
-  return { ...snapshot, connected };
+  return { ...snapshot, connected, refresh };
 }

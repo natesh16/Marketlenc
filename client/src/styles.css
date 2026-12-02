@@ -54,8 +54,8 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 12px clamp(16px, 4vw, 40px);
+  gap: 16px;
+  padding: 12px clamp(14px, 2.5vw, 32px);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
@@ -67,18 +67,22 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   letter-spacing: -0.8px;
   color: var(--ink);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .brand span { color: var(--brand); }
 .brand:hover { text-decoration: none; }
 
-.nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.nav { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .nav a {
   position: relative;
-  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 10px;
   border-radius: 8px;
   color: var(--ink-soft);
   font-weight: 600;
   font-size: 14px;
+  white-space: nowrap;
 }
 .nav a:hover { background: var(--surface-soft); color: var(--ink); text-decoration: none; }
 .nav a.active { background: var(--brand-soft); color: var(--brand-dark); }
@@ -101,7 +105,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .badge-count.static { margin-left: 0; height: 22px; padding: 0 9px; font-size: 11px; background: var(--surface-soft); color: var(--ink-soft); border: 1px solid var(--border); }
 .badge-count.static.hot { background: var(--negative-soft); color: var(--negative); border-color: #fecaca; }
 
-.session-meta { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+.session-meta { margin-left: auto; display: flex; align-items: center; gap: 9px; flex-shrink: 0; white-space: nowrap; }
 .session-meta strong { display: block; font-size: 12px; }
 .session-meta small { display: block; color: var(--muted); font-size: 11px; }
 
@@ -618,11 +622,16 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--brand
 .toast-close { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
 .toast-close:hover { color: var(--ink); }
 
+@media (max-width: 1020px) {
+  .topbar { flex-wrap: wrap; gap: 10px 16px; }
+  .nav { order: 3; width: 100%; flex-wrap: wrap; }
+}
+
 @media (max-width: 760px) {
   .topbar { flex-wrap: wrap; gap: 10px 16px; padding: 10px 14px; }
   .nav { order: 3; width: 100%; }
-  .nav a { flex: 1 1 auto; text-align: center; padding: 6px 8px; }
-  .session-meta { margin-left: 0; }
+  .nav a { flex: 1 1 auto; justify-content: center; text-align: center; padding: 6px 8px; }
+  .session-meta { margin-left: 0; flex-wrap: wrap; }
   .hero { flex-direction: column; }
   .hero-side { align-items: flex-start; text-align: left; }
   .form-grid { grid-template-columns: 1fr; }

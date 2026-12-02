@@ -26,10 +26,16 @@ export function signedPercent(value: unknown, digits = 2): string {
 export function compactNumber(value: unknown): string {
   const n = Number(value);
   if (!Number.isFinite(n)) return '—';
-  if (Math.abs(n) >= 1_00_00_000) return `${(n / 1_00_00_000).toFixed(2)} Cr`;
-  if (Math.abs(n) >= 1_00_000) return `${(n / 1_00_000).toFixed(2)} L`;
-  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(Math.round(n));
+  if (Math.abs(n) >= 1_00_00_000) {
+    return `${(n / 1_00_00_000).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Cr`;
+  }
+  if (Math.abs(n) >= 1_00_000) {
+    return `${(n / 1_00_000).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`;
+  }
+  if (Math.abs(n) >= 1_000) {
+    return `${(n / 1_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}K`;
+  }
+  return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 export function formatDateTime(value: unknown): string {

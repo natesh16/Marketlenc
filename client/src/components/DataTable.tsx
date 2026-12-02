@@ -4,10 +4,11 @@ interface Props {
   rows: any[];
   columns?: string[];
   onOpen?: (title: string, value: unknown, meta?: string) => void;
+  formatCell?: (column: string, value: unknown, row: Record<string, any>) => string;
   empty?: string;
 }
 
-export default function DataTable({ rows, columns, onOpen, empty = 'No rows available.' }: Props) {
+export default function DataTable({ rows, columns, onOpen, formatCell, empty = 'No rows available.' }: Props) {
   if (!rows?.length) return <p className="muted">{empty}</p>;
   const cols = columns ?? Object.keys(rows[0]);
   return (
@@ -39,7 +40,7 @@ export default function DataTable({ rows, columns, onOpen, empty = 'No rows avai
                         {typeof value === 'string' ? `${value.slice(0, 70)}…` : 'View details'}
                       </button>
                     ) : (
-                      String(value ?? '—')
+                      formatCell ? formatCell(column, value, row) : String(value ?? '—')
                     )}
                   </td>
                 );

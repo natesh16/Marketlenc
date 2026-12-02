@@ -17,6 +17,7 @@ const SUGGESTIONS = ['ITC', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK', 'SBIN'];
 export default function DashboardPage() {
   const [items, setItems] = useState<WatchlistItem[]>([]);
   const [events, setEvents] = useState<AlertEvent[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [symbol, setSymbol] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +35,7 @@ export default function DashboardPage() {
       ]);
       setItems(watchlist.items ?? []);
       setEvents(alerts.events ?? []);
+      setUnreadCount(alerts.unread ?? (alerts.events ?? []).filter((event) => !event.readAt).length);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load watchlist');
@@ -50,7 +52,13 @@ export default function DashboardPage() {
   useAlertsLive((newEvent) => {
     const eventId = newEvent._id ?? (newEvent as { id?: string }).id;
     const normalized = eventId && !newEvent._id ? { ...newEvent, _id: eventId } : newEvent;
-    setEvents((prev) => [normalized, ...prev.filter((item) => item._id !== normalized._id)].slice(0, 6));
+    setEvents((prev) => {
+      const seen = normalized._id && prev.some((item) => item._id === normalized._id);
+      if (!seen && !normalized.readAt) {
+        setUnreadCount((count) => count + 1);
+      }
+      return [normalized, ...prev.filter((item) => item._id !== normalized._id)].slice(0, 6);
+    });
   });
 
   async function add(symbolToAdd?: string) {
@@ -90,7 +98,7 @@ export default function DashboardPage() {
     }
   }
 
-  const unread = events.filter((event) => !event.readAt).length;
+  const unread = unreadCount;
   const liveSymbols = items.filter((item) => quotes[item.symbol] && !quotes[item.symbol].error).length;
 
   return (
