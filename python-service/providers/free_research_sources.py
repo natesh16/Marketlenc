@@ -10,6 +10,8 @@ import os, time, threading, requests, xml.etree.ElementTree as ET
 from urllib.parse import quote_plus
 from datetime import datetime, timezone, timedelta
 
+from providers.news_sentiment import analyze_headline_sentiment
+
 _LOCK = threading.Lock()
 _CACHE = {}
 TTL = 6 * 60 * 60
@@ -97,9 +99,11 @@ def _fetch_google_news_uncached(symbol, company_name=None):
                 except Exception: pass
                 seen.add(title)
                 source=node.find("source")
+                publisher=source.text if source is not None and source.text else "Google News RSS"
                 items.append({"title":title,"url":link,"published_at":pub,
-                              "publisher":source.text if source is not None else "Google News RSS",
-                              "source":"Google News RSS"})
+                              "publisher":publisher,
+                              "source":"Google News RSS",
+                              "sentiment":analyze_headline_sentiment(title)})
             statuses.append("success")
         except Exception as exc: statuses.append("unavailable: "+str(exc)[:150])
     return items[:30], ("success" if items else "; ".join(statuses) or "no recent results")

@@ -6,7 +6,9 @@ describe('rate limit exemptions', () => {
     expect(isRateLimitExempt('/v1/health')).toBe(true);
     expect(isRateLimitExempt('/v1/ready')).toBe(true);
     expect(isRateLimitExempt('/v1/market/stream/quotes')).toBe(true);
+    expect(isRateLimitExempt('/v1/market/stream/india-overview')).toBe(true);
     expect(isRateLimitExempt('/v1/alerts/stream')).toBe(true);
+    expect(isRateLimitExempt('/v1/alerts/monitor/stream')).toBe(true);
     expect(isRateLimitExempt('/v1/research/12345/stream')).toBe(true);
   });
 

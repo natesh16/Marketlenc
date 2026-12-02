@@ -9,6 +9,7 @@ import { useAlertsLive, useMarketStatus } from '../../hooks/useMarket';
 import { formatAlertEvent } from '../../lib/alerts';
 import { api } from '../../lib/api';
 import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
+import { sentimentGlyph } from '../../lib/newsSentiment';
 import type { AlertEvent, Quote, WatchlistItem } from '../../lib/types';
 
 const SUGGESTIONS = ['ITC', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK', 'SBIN'];
@@ -282,6 +283,14 @@ export default function DashboardPage() {
                     <div>
                       <div className="event-head">
                         <span className={`toast-badge ${formatted.tone}`}>{formatted.badge}</span>
+                        {formatted.sentiment && (
+                          <span
+                            className={`sentiment-tag ${formatted.sentiment.label}`}
+                            title={formatted.sentiment.reason}
+                          >
+                            {sentimentGlyph(formatted.sentiment.label)} {formatted.sentiment.tag}
+                          </span>
+                        )}
                       </div>
                       <strong>{formatted.title}</strong>
                       <p className="muted">

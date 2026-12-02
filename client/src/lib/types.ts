@@ -47,6 +47,80 @@ export interface StockSearchResult {
   sector?: string;
 }
 
+export interface IndiaOverviewItem {
+  symbol: string;
+  ticker: string;
+  exchange: string;
+  kind: 'index' | 'stock';
+  price?: number | null;
+  previous_close?: number | null;
+  change?: number | null;
+  change_pct?: number | null;
+  day_high?: number | null;
+  day_low?: number | null;
+  as_of?: string;
+  is_stale?: boolean;
+  error?: string;
+}
+
+export interface IndiaOverviewResponse {
+  market_state: MarketState;
+  provider: string;
+  delay_seconds?: number;
+  fetched_at: string;
+  indices: IndiaOverviewItem[];
+  stocks: IndiaOverviewItem[];
+  cache?: string;
+}
+
+export type NewsSentimentLabel = 'positive' | 'negative' | 'neutral';
+
+export interface NewsSentiment {
+  label: NewsSentimentLabel;
+  tag: string;
+  score: number;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+}
+
+export interface NewsSentimentSummary {
+  positive: number;
+  negative: number;
+  neutral: number;
+  total: number;
+  overall_label: NewsSentimentLabel;
+  overall_tag: string;
+}
+
+export interface IndiaNewsItem {
+  title: string;
+  url: string;
+  publisher?: string;
+  published_at?: string;
+  source?: string;
+  section?: string;
+  sentiment?: NewsSentiment;
+}
+
+export interface IndiaNewsSection {
+  id: string;
+  title: string;
+  description: string;
+  count: number;
+  status: string;
+  sentiment_summary?: NewsSentimentSummary;
+  items: IndiaNewsItem[];
+}
+
+export interface IndiaNewsResponse {
+  region: string;
+  source: string;
+  fetched_at: string;
+  cache?: string;
+  market_sentiment?: NewsSentimentSummary;
+  sections: IndiaNewsSection[];
+}
+
 export interface WatchlistItem {
   _id: string;
   symbol: string;

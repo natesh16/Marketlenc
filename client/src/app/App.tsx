@@ -8,6 +8,7 @@ const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'));
 const FundamentalPage = lazy(() => import('../features/fundamental/FundamentalPage'));
 const ResearchPage = lazy(() => import('../features/research/ResearchPage'));
+const NewsPage = lazy(() => import('../features/news/NewsPage'));
 const AlertsPage = lazy(() => import('../features/alerts/AlertsPage'));
 
 function RouteFallback() {
@@ -38,6 +39,7 @@ export default function App() {
                 <Route path="fundamental/:symbol" element={<FundamentalPage />} />
                 <Route path="research" element={<ResearchPage />} />
                 <Route path="research/:symbol" element={<ResearchPage />} />
+                <Route path="news" element={<NewsPage />} />
                 <Route path="alerts" element={<AlertsPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

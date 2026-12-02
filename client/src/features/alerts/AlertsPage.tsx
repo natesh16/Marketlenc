@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
-import { useAlertsLive } from '../../hooks/useMarket';
+import { useLiveQuotes } from '../../hooks/useLiveQuotes';
+import { useAlertMonitor, useAlertsLive } from '../../hooks/useMarket';
 import { formatAlertEvent } from '../../lib/alerts';
 import { api } from '../../lib/api';
-import { changeClass, formatDateTime, money, relativeTime, signedPercent } from '../../lib/format';
-import type { AlertEvent, AlertRule, Quote, StockSearchResult, WatchlistItem } from '../../lib/types';
+import { changeClass, formatDateTime, formatTime, money, relativeTime, signedPercent } from '../../lib/format';
+import { sentimentGlyph } from '../../lib/newsSentiment';
+import type { AlertEvent, AlertRule, NewsSentimentLabel, Quote, StockSearchResult, WatchlistItem } from '../../lib/types';
 
 const RULE_TYPES: Array<{ value: string; label: string; param: string; placeholder: string; hint: string; inputType?: 'number' | 'text'; optional?: boolean }> = [
   { value: 'price_above', label: 'Price at or above', param: 'level', placeholder: 'e.g. 450', hint: 'Absolute price level in INR' },
@@ -43,8 +45,26 @@ export default function AlertsPage() {
   const [cooldown, setCooldown] = useState(60);
   const [notifyEmail, setNotifyEmail] = useState(true);
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [impactFilter, setImpactFilter] = useState<'all' | NewsSentimentLabel>('all');
 
   const selectedType = useMemo(() => RULE_TYPES.find((item) => item.value === type) ?? RULE_TYPES[0], [type]);
+  const cleanSymbol = useMemo(() => symbol.trim().toUpperCase().replace(/\.(NS|BO)$/i, ''), [symbol]);
+  const liveFormSymbols = useMemo(
+    () => (quote && quote.symbol === cleanSymbol ? [cleanSymbol] : []),
+    [quote, cleanSymbol],
+  );
+  const { quotes: liveFormQuotes, connected: formStreamConnected } = useLiveQuotes(
+    liveFormSymbols,
+    liveFormSymbols.length > 0,
+    1000,
+  );
+  const {
+    quotes: monitorQuotes,
+    activeSymbols: monitoredSymbols,
+    lastCheckedAt: monitorLastCheckedAt,
+    connected: monitorConnected,
+  } = useAlertMonitor();
+  const displayQuote = (cleanSymbol ? liveFormQuotes[cleanSymbol] ?? monitorQuotes[cleanSymbol] : undefined) ?? quote;
 
   useEffect(() => {
     const clean = symbol.trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
@@ -252,7 +272,33 @@ export default function AlertsPage() {
     }
   }
 
-  const visibleEvents = showUnreadOnly ? events.filter((event) => !event.readAt) : events;
+  const formattedEvents = useMemo(
+    () => events.map((event) => ({ event, formatted: formatAlertEvent(event) })),
+    [events],
+  );
+
+  const visibleEvents = useMemo(
+    () =>
+      formattedEvents.filter(({ event, formatted }) => {
+        if (showUnreadOnly && event.readAt) return false;
+        if (impactFilter !== 'all' && formatted.sentiment?.label !== impactFilter) return false;
+        return true;
+      }),
+    [formattedEvents, showUnreadOnly, impactFilter],
+  );
+
+  const newsImpactCounts = useMemo(() => {
+    let positive = 0;
+    let negative = 0;
+    let neutral = 0;
+    for (const { formatted } of formattedEvents) {
+      if (!formatted.sentiment) continue;
+      if (formatted.sentiment.label === 'positive') positive += 1;
+      else if (formatted.sentiment.label === 'negative') negative += 1;
+      else neutral += 1;
+    }
+    return { positive, negative, neutral, total: positive + negative + neutral };
+  }, [formattedEvents]);
 
   return (
     <div className="stack">
@@ -262,8 +308,9 @@ export default function AlertsPage() {
             <p className="eyebrow">Monitoring</p>
             <h1>Alerts</h1>
             <p className="muted">
-              Rules are evaluated against delayed quotes during market hours. Each trigger is stored once per
-              cooldown window, so an alert represents a real state change rather than a repeating tick.
+              Active pricing rules are monitored every second and evaluated against the latest available quotes. Each
+              trigger is stored once per cooldown window, so an alert represents a real state change rather than a
+              repeating tick.
             </p>
           </div>
           <div className="result-actions">
@@ -301,32 +348,36 @@ export default function AlertsPage() {
               required
               watchlistSymbols={watchlist.map((item) => item.symbol)}
             />
-            {(quoteLoading || quote || quoteError) && (
+            {(quoteLoading || displayQuote || quoteError) && (
               <div className="quote-inline" aria-live="polite">
-                {quoteLoading && !quote ? (
+                {quoteLoading && !displayQuote ? (
                   <span className="muted">Fetching current trading price…</span>
-                ) : quote && quote.price != null ? (
+                ) : displayQuote && displayQuote.price != null ? (
                   <>
                     <div className="quote-inline-top">
                       <div>
-                        <span className="quote-inline-label">Current trading price</span>
-                        <strong className="quote-inline-price">{money(quote.price, quote.currency ?? 'INR')}</strong>
-                        <span className={`quote-inline-change ${changeClass(quote.change_pct)}`}>
-                          {signedPercent(quote.change_pct)}
+                        <span className="quote-inline-label">
+                          Current trading price
+                          {formStreamConnected && <span className="live-inline-dot" title="Updating every 1 second"> · 1s</span>}
+                        </span>
+                        <strong className="quote-inline-price">{money(displayQuote.price, displayQuote.currency ?? 'INR')}</strong>
+                        <span className={`quote-inline-change ${changeClass(displayQuote.change_pct)}`}>
+                          {signedPercent(displayQuote.change_pct)}
                         </span>
                       </div>
                       {selectedStock?.name && <span className="quote-inline-name">{selectedStock.name}</span>}
                     </div>
                     <div className="quote-inline-meta">
-                      {quote.previous_close != null && <span>Prev close: {money(quote.previous_close)}</span>}
-                      {quote.day_low != null && quote.day_high != null && (
-                        <span>Day: {money(quote.day_low)} – {money(quote.day_high)}</span>
+                      {displayQuote.previous_close != null && <span>Prev close: {money(displayQuote.previous_close)}</span>}
+                      {displayQuote.day_low != null && displayQuote.day_high != null && (
+                        <span>Day: {money(displayQuote.day_low)} – {money(displayQuote.day_high)}</span>
                       )}
-                      {quote.rsi14 != null && <span>RSI-14: {Number(quote.rsi14).toFixed(1)}</span>}
-                      {quote.year_low != null && quote.year_high != null && (
-                        <span>52W: {money(quote.year_low)} – {money(quote.year_high)}</span>
+                      {displayQuote.rsi14 != null && <span>RSI-14: {Number(displayQuote.rsi14).toFixed(1)}</span>}
+                      {displayQuote.year_low != null && displayQuote.year_high != null && (
+                        <span>52W: {money(displayQuote.year_low)} – {money(displayQuote.year_high)}</span>
                       )}
-                      {quote.is_stale && <span className="quote-inline-stale">Snapshot</span>}
+                      {displayQuote.as_of && <span>Checked {formatTime(displayQuote.as_of)}</span>}
+                      {displayQuote.is_stale && <span className="quote-inline-stale">Snapshot</span>}
                     </div>
                   </>
                 ) : (
@@ -438,6 +489,17 @@ export default function AlertsPage() {
             <h2>Alert rules</h2>
             <p className="muted">{rules.length} rule(s) configured.</p>
           </div>
+          <div className="result-actions">
+            <span className={`live-pill ${monitorConnected && monitoredSymbols.length > 0 ? 'on' : ''}`}>
+              <span className="live-dot" aria-hidden />
+              {monitoredSymbols.length > 0
+                ? `Monitoring ${monitoredSymbols.length} stock${monitoredSymbols.length === 1 ? '' : 's'} · 1s`
+                : 'No active price rules'}
+            </span>
+            {monitorLastCheckedAt && (
+              <small className="muted">Tick {formatTime(monitorLastCheckedAt)}</small>
+            )}
+          </div>
         </div>
         {loading ? (
           <p className="muted">Loading rules…</p>
@@ -449,6 +511,7 @@ export default function AlertsPage() {
               <thead>
                 <tr>
                   <th>Symbol</th>
+                  <th>Live price</th>
                   <th>Condition</th>
                   <th>Parameters</th>
                   <th>Cooldown</th>
@@ -459,10 +522,28 @@ export default function AlertsPage() {
                 </tr>
               </thead>
               <tbody>
-                {rules.map((rule) => (
-                  <tr key={rule._id} className={rule.enabled ? '' : 'muted-row'}>
-                    <td><strong>{rule.symbol}</strong></td>
-                    <td>{rule.type.replace(/_/g, ' ')}</td>
+                {rules.map((rule) => {
+                  const live = monitorQuotes[rule.symbol];
+                  const gapText = describeTargetGap(rule, live);
+                  return (
+                    <tr key={rule._id} className={rule.enabled ? '' : 'muted-row'}>
+                      <td><strong>{rule.symbol}</strong></td>
+                      <td>
+                        {rule.type === 'news_mention' ? (
+                          <span className="muted small">News feed</span>
+                        ) : live && live.price != null ? (
+                          <div>
+                            <strong>{money(live.price, live.currency ?? 'INR')}</strong>{' '}
+                            <span className={`small ${changeClass(live.change_pct)}`}>
+                              {signedPercent(live.change_pct)}
+                            </span>
+                            {gapText && <small className="block muted">{gapText}</small>}
+                          </div>
+                        ) : (
+                          <span className="muted small">{rule.enabled ? 'Syncing…' : 'Paused'}</span>
+                        )}
+                      </td>
+                      <td>{rule.type.replace(/_/g, ' ')}</td>
                     <td>
                       {Object.keys(rule.params ?? {}).length === 0
                         ? '—'
@@ -484,7 +565,8 @@ export default function AlertsPage() {
                       <button className="danger small" onClick={() => void deleteRule(rule)}>Delete</button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -498,6 +580,38 @@ export default function AlertsPage() {
             <p className="muted">Stored events are the audit trail; email delivery status is recorded per event.</p>
           </div>
           <div className="result-actions">
+            {newsImpactCounts.total > 0 && (
+              <div className="news-mood-filters" role="group" aria-label="Filter news alerts by market impact">
+                <button
+                  type="button"
+                  className={`mood-chip ${impactFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setImpactFilter('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className={`mood-chip positive ${impactFilter === 'positive' ? 'active' : ''}`}
+                  onClick={() => setImpactFilter('positive')}
+                >
+                  ▲ Positive ({newsImpactCounts.positive})
+                </button>
+                <button
+                  type="button"
+                  className={`mood-chip negative ${impactFilter === 'negative' ? 'active' : ''}`}
+                  onClick={() => setImpactFilter('negative')}
+                >
+                  ▼ Negative ({newsImpactCounts.negative})
+                </button>
+                <button
+                  type="button"
+                  className={`mood-chip neutral ${impactFilter === 'neutral' ? 'active' : ''}`}
+                  onClick={() => setImpactFilter('neutral')}
+                >
+                  • Neutral ({newsImpactCounts.neutral})
+                </button>
+              </div>
+            )}
             <label className="checkbox">
               <input
                 type="checkbox"
@@ -512,17 +626,27 @@ export default function AlertsPage() {
           </div>
         </div>
         {visibleEvents.length === 0 ? (
-          <p className="muted">No alert events yet.</p>
+          <p className="muted">No matching alert events.</p>
         ) : (
           <ul className="event-list detailed">
-            {visibleEvents.map((event) => {
-              const formatted = formatAlertEvent(event);
+            {visibleEvents.map(({ event, formatted }) => {
               return (
                 <li key={event._id} className={event.readAt ? 'read' : ''}>
                   <span className={`severity ${event.severity}`} aria-label={severityLabel[event.severity] ?? event.severity} />
                   <div>
                     <div className="event-head">
                       <span className={`toast-badge ${formatted.tone}`}>{formatted.badge}</span>
+                      {formatted.sentiment && (
+                        <span
+                          className={`sentiment-tag ${formatted.sentiment.label}`}
+                          title={formatted.sentiment.reason}
+                        >
+                          {sentimentGlyph(formatted.sentiment.label)} {formatted.sentiment.tag}
+                        </span>
+                      )}
+                      {formatted.sentiment?.reason && formatted.sentiment.label !== 'neutral' && (
+                        <small className="news-cue">{formatted.sentiment.reason}</small>
+                      )}
                       <span className="muted small">{severityLabel[event.severity] ?? event.severity}</span>
                     </div>
                     <strong>{formatted.title}</strong>
@@ -562,4 +686,26 @@ export default function AlertsPage() {
       </section>
     </div>
   );
+}
+
+function describeTargetGap(rule: AlertRule, live?: Quote): string | null {
+  if (!live || live.price == null) return null;
+  const price = Number(live.price);
+  const params = (rule.params ?? {}) as Record<string, unknown>;
+  if (rule.type === 'price_above') {
+    const level = Number(params.level);
+    if (!Number.isFinite(level)) return null;
+    if (price >= level) return 'Target reached';
+    return `${money(level - price)} below target`;
+  }
+  if (rule.type === 'price_below') {
+    const level = Number(params.level);
+    if (!Number.isFinite(level)) return null;
+    if (price <= level) return 'Target reached';
+    return `${money(price - level)} above target`;
+  }
+  if ((rule.type === 'rsi_above' || rule.type === 'rsi_below') && live.rsi14 != null) {
+    return `RSI-14: ${Number(live.rsi14).toFixed(1)}`;
+  }
+  return null;
 }

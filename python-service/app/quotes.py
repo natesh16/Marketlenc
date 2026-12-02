@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from providers import quotes
 from providers.free_research_sources import fetch_monitoring_news
 from providers.fundamental_engine import analyze_fundamentals
+from providers.india_news import fetch_india_news_sections
 from providers.market_clock import describe as market_describe, market_state
 
 router = APIRouter(prefix="/internal", tags=["market-data"])
@@ -65,15 +66,35 @@ def market_status(x_service_token: str | None = Header(default=None)):
     return {**market_describe(), "market_data": quotes.provider_status()}
 
 
+@router.get("/market/india-overview")
+def india_overview(
+    refresh: bool = Query(default=False),
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return quotes.get_india_overview(force=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"India overview provider failed: {str(exc)[:200]}") from exc
+
+
 @router.get("/quotes")
-def batch_quotes(symbols: str = Query(default=""), x_service_token: str | None = Header(default=None)):
+def batch_quotes(
+    symbols: str = Query(default=""),
+    technicals: bool = Query(default=True),
+    max_age: int | None = Query(default=None, ge=0, le=3600),
+    x_service_token: str | None = Header(default=None),
+):
     _verify(x_service_token)
     requested = [item.strip() for item in str(symbols).split(",") if item.strip()]
     if not requested:
         raise HTTPException(status_code=422, detail="Provide at least one symbol")
     if len(requested) > 60:
         raise HTTPException(status_code=422, detail="At most 60 symbols per request")
-    return {"quotes": quotes.get_quotes(requested), "market_state": market_state()}
+    return {
+        "quotes": quotes.get_quotes(requested, include_technicals=technicals, max_age_seconds=max_age),
+        "market_state": market_state(),
+    }
 
 
 @router.get("/quotes/{symbol}")
@@ -101,6 +122,22 @@ def candles(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Candle provider failed: {str(exc)[:200]}") from exc
+
+
+@router.get("/news/india/sections")
+def india_news_sections(
+    section: str = Query(default="all"),
+    limit: int = Query(default=12, ge=1, le=30),
+    refresh: bool = Query(default=False),
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return fetch_india_news_sections(section=section, limit=limit, force_refresh=refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"India news provider failed: {str(exc)[:200]}") from exc
 
 
 @router.get("/news/{symbol}")

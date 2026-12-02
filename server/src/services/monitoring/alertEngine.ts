@@ -5,6 +5,7 @@ import { Watchlist } from '../../models/Watchlist.js';
 import { logger } from '../../utils/logger.js';
 import { eventBus } from '../events.js';
 import { istNow } from '../market/marketClock.js';
+import { analyzeHeadlineSentiment, type NewsSentiment } from '../market/newsSentiment.js';
 import { getQuotes, type LiveQuote } from '../market/quoteService.js';
 import { fetchNews, type PythonNewsItem } from '../pythonClient.js';
 import { deliverAlertEmail } from './notifier.js';
@@ -170,25 +171,42 @@ function buildRuleAlertEmail(
 
 function buildNewsAlertEmail(
   symbol: string,
-  items: Array<{ item: PythonNewsItem }>,
+  items: Array<{ item: PythonNewsItem; sentiment?: NewsSentiment }>,
 ): { subject: string; text: string; html: string } {
   const subject = `MarketLens News · ${symbol} (${items.length} new)`;
   const text = [
     `${symbol} — ${items.length} new market headline(s)`,
     '',
-    ...items.map(({ item }, i) => `${i + 1}. ${item.title}\n   ${formatNewsHeadlineMessage(item)}`),
+    ...items.map(({ item, sentiment }, i) => {
+      const impact = sentiment ?? item.sentiment ?? analyzeHeadlineSentiment(item.title);
+      return `${i + 1}. [${impact.tag}] ${item.title}\n   ${formatNewsHeadlineMessage(item)} · ${impact.reason}`;
+    }),
     '',
     'Open MarketLens Alerts to read the linked articles.',
   ].join('\n');
 
   const cardsHtml = items
-    .map(({ item }) => {
+    .map(({ item, sentiment }) => {
       const href = safeHref(item.url);
+      const impact = sentiment ?? item.sentiment ?? analyzeHeadlineSentiment(item.title);
+      const badgeStyle =
+        impact.label === 'positive'
+          ? 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'
+          : impact.label === 'negative'
+            ? 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
+            : 'background:#f8fafc;color:#475569;border:1px solid #e2e8f0;';
+      const badgeGlyph = impact.label === 'positive' ? '&#9650;' : impact.label === 'negative' ? '&#9660;' : '&#8226;';
       const linkHtml = href
         ? `<a href="${escapeHtml(href)}" style="display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:none;">Read full article &rarr;</a>`
         : '';
       return `
         <div style="padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:10px;">
+          <div style="margin-bottom:6px;">
+            <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;${badgeStyle}">
+              ${badgeGlyph} ${escapeHtml(impact.tag)}
+            </span>
+            <span style="font-size:11px;color:#68758b;margin-left:6px;">${escapeHtml(impact.reason)}</span>
+          </div>
           <div style="font-size:14px;font-weight:700;color:#172033;line-height:1.4;">${escapeHtml(item.title)}</div>
           <div style="font-size:12px;color:#68758b;margin-top:4px;">${escapeHtml(formatNewsHeadlineMessage(item))}</div>
           ${linkHtml}
@@ -310,6 +328,28 @@ export function evaluateRule(rule: Pick<AlertRuleDocument, 'type' | 'params'>, q
 let sweeping = false;
 let newsSweeping = false;
 let timer: NodeJS.Timeout | null = null;
+let priceMonitorTimer: NodeJS.Timeout | null = null;
+let priceMonitorActive = false;
+let lastMonitorAt: string | null = null;
+let monitoredSymbols: string[] = [];
+const monitoredQuotes = new Map<string, LiveQuote>();
+
+const PRICE_MONITOR_INTERVAL_MS = 1000;
+
+export function getAlertMonitorSnapshot() {
+  const quotes: Record<string, LiveQuote> = {};
+  for (const symbol of monitoredSymbols) {
+    const q = monitoredQuotes.get(symbol);
+    if (q) quotes[symbol] = q;
+  }
+  return {
+    intervalMs: PRICE_MONITOR_INTERVAL_MS,
+    activeSymbols: monitoredSymbols,
+    quotes,
+    lastCheckedAt: lastMonitorAt,
+    marketState: istNow().state,
+  };
+}
 
 export function newsArticleDedupeKey(symbol: string, article: Pick<PythonNewsItem, 'title' | 'url'>): string {
   const norm = `${symbol.trim().toUpperCase()}|${article.title.trim().toLowerCase()}`;
@@ -403,7 +443,10 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
       if (!fresh.length) continue;
 
       const createdIds: unknown[] = [];
+      const enrichedFresh: Array<{ item: PythonNewsItem; dedupeKey: string; sentiment: NewsSentiment }> = [];
       for (const { item, dedupeKey } of fresh) {
+        const sentiment = item.sentiment ?? analyzeHeadlineSentiment(item.title);
+        const enrichedItem: PythonNewsItem = { ...item, sentiment };
         try {
           const event = await AlertEvent.create({
             ruleId: target.ruleId ?? null,
@@ -412,10 +455,11 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
             severity: 'info',
             title: `${target.symbol} · ${item.title}`,
             message: formatNewsHeadlineMessage(item),
-            value: item,
+            value: enrichedItem,
             dedupeKey,
           });
           createdIds.push(event._id);
+          enrichedFresh.push({ item: enrichedItem, dedupeKey, sentiment });
           triggered += 1;
           eventBus.emitAlert({
             _id: String(event._id),
@@ -440,7 +484,7 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
         if (target.ruleId) {
           await AlertRule.updateOne({ _id: target.ruleId }, { $set: { lastTriggeredAt: new Date() } });
         }
-        const email = buildNewsAlertEmail(target.symbol, fresh);
+        const email = buildNewsAlertEmail(target.symbol, enrichedFresh);
         const delivery = target.notifyEmail
           ? await deliverAlertEmail(email.subject, email.text, email.html)
           : { delivered: false, note: 'Email disabled for this rule' };
@@ -457,96 +501,168 @@ export async function runWatchlistNewsSweep(options: { symbol?: string } = {}) {
   }
 }
 
-export async function runAlertSweep(options: { force?: boolean } = {}) {
-  if (sweeping) return { skipped: true, reason: 'sweep already running' };
-  if (!options.force && !istNow().isOpen) return { skipped: true, reason: 'market closed' };
-  sweeping = true;
-  try {
-    const rules = await AlertRule.find({ enabled: true }).lean();
-    if (!rules.length) return { checked: 0, triggered: 0 };
+async function evaluatePriceRules(
+  rules: AlertRuleDocument[],
+  options: { maxAgeMs?: number; symbolFilter?: string } = {},
+) {
+  const priceRules = rules.filter(
+    (rule) =>
+      rule.type !== 'news_mention' &&
+      (!options.symbolFilter || rule.symbol === options.symbolFilter.trim().toUpperCase()),
+  );
+  if (!priceRules.length) {
+    if (!options.symbolFilter) {
+      monitoredSymbols = [];
+      lastMonitorAt = new Date().toISOString();
+      eventBus.emitAlertMonitor(getAlertMonitorSnapshot());
+    }
+    return { checked: 0, triggered: 0, quotes: 0 };
+  }
 
-    const symbols = [...new Set((rules as unknown as AlertRuleDocument[]).map((rule) => rule.symbol))];
-    const { quotes } = await getQuotes(symbols);
-    const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
-    let triggered = 0;
+  const symbols = [...new Set(priceRules.map((rule) => rule.symbol))];
+  const needsTechnicals = priceRules.some(
+    (rule) => rule.type === 'rsi_above' || rule.type === 'rsi_below' || rule.type === 'year_high_break' || rule.type === 'year_low_break',
+  );
+  const { quotes } = await getQuotes(symbols, {
+    ...(options.maxAgeMs != null ? { maxAgeMs: options.maxAgeMs } : {}),
+    includeTechnicals: needsTechnicals,
+  });
+  const bySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
 
-    for (const rule of rules as unknown as AlertRuleDocument[]) {
-      const quote = bySymbol.get(rule.symbol);
-      if (!quote || quote.error || quote.price == null) continue;
-      const evaluation = evaluateRule(rule, quote);
-      if (!evaluation.triggered) continue;
+  if (!options.symbolFilter) {
+    monitoredSymbols = symbols;
+  }
+  for (const quote of quotes) {
+    monitoredQuotes.set(quote.symbol, quote);
+  }
+  lastMonitorAt = new Date().toISOString();
 
-      const cooldownMs = Math.max(1, Number(rule.cooldownMinutes ?? 60)) * 60_000;
-      const last = rule.lastTriggeredAt ? new Date(rule.lastTriggeredAt).getTime() : 0;
-      if (Date.now() - last < cooldownMs) continue;
+  let triggered = 0;
+  for (const rule of priceRules) {
+    const quote = bySymbol.get(rule.symbol);
+    if (!quote || quote.error || quote.price == null) continue;
+    const evaluation = evaluateRule(rule, quote);
+    if (!evaluation.triggered) continue;
 
-      const dedupeKey = `${String(rule._id)}:${rule.type}:${evaluation.bucket}`;
-      try {
-        const ruleLabel = RULE_TITLES[rule.type] ?? rule.type.replace(/_/g, ' ');
-        const targetValue = ruleTargetValue(rule, quote);
-        const event = await AlertEvent.create({
-          ruleId: rule._id,
-          symbol: rule.symbol,
-          type: rule.type,
-          severity: evaluation.severity,
-          title: `${rule.symbol} · ${ruleLabel}`,
-          message: evaluation.message,
-          value: {
-            observed: evaluation.value,
-            target: targetValue,
-            price: quote.price,
-            previousClose: quote.previous_close ?? null,
-            changePct: quote.change_pct ?? null,
-            dayHigh: quote.day_high ?? null,
-            dayLow: quote.day_low ?? null,
-            yearHigh: quote.year_high ?? null,
-            yearLow: quote.year_low ?? null,
-            rsi14: quote.rsi14 ?? null,
-            asOf: quote.as_of ?? null,
-          },
-          dedupeKey,
-        });
-        await AlertRule.updateOne({ _id: rule._id }, { $set: { lastTriggeredAt: new Date() } });
-        triggered += 1;
+    const cooldownMs = Math.max(1, Number(rule.cooldownMinutes ?? 60)) * 60_000;
+    const last = rule.lastTriggeredAt ? new Date(rule.lastTriggeredAt).getTime() : 0;
+    if (Date.now() - last < cooldownMs) continue;
 
-        const email = buildRuleAlertEmail(rule, quote, evaluation);
-        const delivery = rule.notifyEmail
-          ? await deliverAlertEmail(email.subject, email.text, email.html)
-          : { delivered: false, note: 'Email disabled for this rule' };
-        await AlertEvent.updateOne(
-          { _id: event._id },
-          { $set: { delivered: delivery.delivered, deliveryNote: delivery.note } },
-        );
-        eventBus.emitAlert({
-          _id: String(event._id),
-          id: String(event._id),
-          symbol: event.symbol,
-          type: event.type,
-          severity: event.severity,
-          title: event.title,
-          message: event.message,
-          value: event.value,
-          delivered: delivery.delivered,
-          deliveryNote: delivery.note,
-          readAt: event.readAt,
-          createdAt: event.createdAt,
-        });
-      } catch (error) {
-        if ((error as { code?: string }).code !== '11000') {
-          logger.warn('alert_event_failed', { ruleId: String(rule._id), error: String(error) });
-        }
+    const dedupeSuffix = cooldownMs < 86_400_000
+      ? `${istNow().isoDate}:${Math.floor(Date.now() / cooldownMs)}`
+      : evaluation.bucket;
+    const dedupeKey = `${String(rule._id)}:${rule.type}:${dedupeSuffix}`;
+
+    try {
+      const ruleLabel = RULE_TITLES[rule.type] ?? rule.type.replace(/_/g, ' ');
+      const targetValue = ruleTargetValue(rule, quote);
+      const event = await AlertEvent.create({
+        ruleId: rule._id,
+        symbol: rule.symbol,
+        type: rule.type,
+        severity: evaluation.severity,
+        title: `${rule.symbol} · ${ruleLabel}`,
+        message: evaluation.message,
+        value: {
+          observed: evaluation.value,
+          target: targetValue,
+          price: quote.price,
+          previousClose: quote.previous_close ?? null,
+          changePct: quote.change_pct ?? null,
+          dayHigh: quote.day_high ?? null,
+          dayLow: quote.day_low ?? null,
+          yearHigh: quote.year_high ?? null,
+          yearLow: quote.year_low ?? null,
+          rsi14: quote.rsi14 ?? null,
+          asOf: quote.as_of ?? null,
+        },
+        dedupeKey,
+      });
+      await AlertRule.updateOne({ _id: rule._id }, { $set: { lastTriggeredAt: new Date() } });
+      triggered += 1;
+
+      const email = buildRuleAlertEmail(rule, quote, evaluation);
+      const delivery = rule.notifyEmail
+        ? await deliverAlertEmail(email.subject, email.text, email.html)
+        : { delivered: false, note: 'Email disabled for this rule' };
+      await AlertEvent.updateOne(
+        { _id: event._id },
+        { $set: { delivered: delivery.delivered, deliveryNote: delivery.note } },
+      );
+      eventBus.emitAlert({
+        _id: String(event._id),
+        id: String(event._id),
+        symbol: event.symbol,
+        type: event.type,
+        severity: event.severity,
+        title: event.title,
+        message: event.message,
+        value: event.value,
+        delivered: delivery.delivered,
+        deliveryNote: delivery.note,
+        readAt: event.readAt,
+        createdAt: event.createdAt,
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== '11000') {
+        logger.warn('alert_event_failed', { ruleId: String(rule._id), error: String(error) });
       }
     }
-    return { checked: rules.length, triggered, quotes: quotes.length };
+  }
+
+  eventBus.emitAlertMonitor(getAlertMonitorSnapshot());
+  return { checked: priceRules.length, triggered, quotes: quotes.length };
+}
+
+export async function runPriceAlertTick(options: { symbol?: string; force?: boolean } = {}) {
+  if (sweeping) return { skipped: true, reason: 'sweep already running' };
+  sweeping = true;
+  try {
+    const filter: Record<string, unknown> = { enabled: true, type: { $ne: 'news_mention' } };
+    if (options.symbol) filter.symbol = options.symbol.trim().toUpperCase();
+    const rules = (await AlertRule.find(filter).lean()) as unknown as AlertRuleDocument[];
+    return await evaluatePriceRules(rules, {
+      maxAgeMs: options.force ? 0 : PRICE_MONITOR_INTERVAL_MS,
+      symbolFilter: options.symbol,
+    });
   } finally {
     sweeping = false;
   }
 }
 
+export async function runAlertSweep(options: { force?: boolean } = {}) {
+  if (sweeping) return { skipped: true, reason: 'sweep already running' };
+  if (!options.force && !istNow().isOpen) return { skipped: true, reason: 'market closed' };
+  sweeping = true;
+  try {
+    const rules = (await AlertRule.find({ enabled: true }).lean()) as unknown as AlertRuleDocument[];
+    if (!rules.length) return { checked: 0, triggered: 0 };
+    return await evaluatePriceRules(rules, { maxAgeMs: options.force ? 0 : PRICE_MONITOR_INTERVAL_MS });
+  } finally {
+    sweeping = false;
+  }
+}
+
+function scheduleNextPriceTick() {
+  if (!priceMonitorActive) return;
+  priceMonitorTimer = setTimeout(() => {
+    void runPriceAlertTick()
+      .catch((error) => logger.warn('price_alert_tick_failed', { error: String(error) }))
+      .finally(() => {
+        if (priceMonitorActive) scheduleNextPriceTick();
+      });
+  }, PRICE_MONITOR_INTERVAL_MS);
+  priceMonitorTimer.unref?.();
+}
+
 export function startAlertScheduler() {
+  if (!priceMonitorActive) {
+    priceMonitorActive = true;
+    scheduleNextPriceTick();
+    logger.info('price_alert_monitor_started', { intervalMs: PRICE_MONITOR_INTERVAL_MS });
+  }
   if (timer) return;
   timer = setInterval(() => {
-    void runAlertSweep().catch((error) => logger.warn('alert_sweep_failed', { error: String(error) }));
     void runWatchlistNewsSweep().catch((error) => logger.warn('news_sweep_failed', { error: String(error) }));
   }, env.ALERT_SWEEP_INTERVAL_MS);
   timer.unref?.();
@@ -554,6 +670,9 @@ export function startAlertScheduler() {
 }
 
 export function stopAlertScheduler() {
+  priceMonitorActive = false;
+  if (priceMonitorTimer) clearTimeout(priceMonitorTimer);
+  priceMonitorTimer = null;
   if (timer) clearInterval(timer);
   timer = null;
 }

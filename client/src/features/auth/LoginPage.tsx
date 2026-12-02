@@ -107,7 +107,14 @@ export default function LoginPage() {
           </button>
 
           <div className="auth-hint">
-            <small className="muted">
+            <small className="muted block">
+              Need login details or access? Contact{' '}
+              <a href="https://natesh.online" target="_blank" rel="noreferrer">
+                natesh.online
+              </a>
+              .
+            </small>
+            <small className="muted block">
               Credentials are verified against salted <code>scrypt</code> password hashes.
             </small>
           </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiGet, apiUrl } from '../lib/api';
 import type { Quote } from '../lib/types';
 
-export function useLiveQuotes(symbols: string[], enabled = true) {
+export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: number) {
   const key = useMemo(() => [...new Set(symbols.filter(Boolean))].sort().join(','), [symbols]);
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
   const [connected, setConnected] = useState(false);
@@ -55,7 +55,8 @@ export function useLiveQuotes(symbols: string[], enabled = true) {
 
     let disposed = false;
     let pollTimer: number | null = null;
-    const source = new EventSource(apiUrl(`/market/stream/quotes?symbols=${encodeURIComponent(key)}`));
+    const intervalParam = intervalMs ? `&intervalMs=${Math.max(1000, Math.floor(intervalMs))}` : '';
+    const source = new EventSource(apiUrl(`/market/stream/quotes?symbols=${encodeURIComponent(key)}${intervalParam}`));
 
     const scheduleFallbackPoll = () => {
       if (disposed || pollTimer !== null) return;
@@ -105,7 +106,7 @@ export function useLiveQuotes(symbols: string[], enabled = true) {
       if (pollTimer !== null) clearTimeout(pollTimer);
       source.close();
     };
-  }, [key, enabled, applyQuotes, pollOnce, rateLimitedUntil, connected]);
+  }, [key, enabled, intervalMs, applyQuotes, pollOnce, rateLimitedUntil, connected]);
 
   return {
     quotes,

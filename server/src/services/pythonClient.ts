@@ -59,10 +59,15 @@ export async function pythonHealth(timeoutMs = 2500) {
   return request<Json>('/internal/health', {}, timeoutMs);
 }
 
-export async function fetchQuotes(symbols: string[]) {
-  const query = encodeURIComponent(symbols.join(','));
+export async function fetchQuotes(
+  symbols: string[],
+  options: { technicals?: boolean; maxAgeSeconds?: number } = {},
+) {
+  const params = new URLSearchParams({ symbols: symbols.join(',') });
+  if (options.technicals === false) params.set('technicals', 'false');
+  if (options.maxAgeSeconds != null) params.set('max_age', String(Math.max(0, Math.floor(options.maxAgeSeconds))));
   return request<{ quotes: PythonQuote[]; market_state: string }>(
-    `/internal/quotes?symbols=${query}`,
+    `/internal/quotes?${params.toString()}`,
     {},
     25_000,
   );
@@ -77,9 +82,42 @@ export async function fetchCandles(symbol: string, interval: string, range: stri
   );
 }
 
+export interface IndiaOverviewItem {
+  symbol: string;
+  ticker: string;
+  exchange: string;
+  kind: 'index' | 'stock';
+  price?: number | null;
+  previous_close?: number | null;
+  change?: number | null;
+  change_pct?: number | null;
+  day_high?: number | null;
+  day_low?: number | null;
+  as_of?: string;
+  is_stale?: boolean;
+  error?: string;
+}
+
+export interface IndiaOverviewPayload {
+  market_state: string;
+  provider: string;
+  delay_seconds?: number;
+  fetched_at: string;
+  indices: IndiaOverviewItem[];
+  stocks: IndiaOverviewItem[];
+  cache?: string;
+}
+
 export async function fetchMarketStatus() {
   return request<Json>('/internal/market/status', {}, 8_000);
 }
+
+export async function fetchIndiaOverview(refresh = false) {
+  const qs = refresh ? '?refresh=true' : '';
+  return request<IndiaOverviewPayload>(`/internal/market/india-overview${qs}`, {}, 20_000);
+}
+
+import type { NewsSentiment, SentimentSummary } from './market/newsSentiment.js';
 
 export interface PythonNewsItem {
   title: string;
@@ -87,6 +125,27 @@ export interface PythonNewsItem {
   published_at?: string;
   publisher?: string;
   source?: string;
+  section?: string;
+  sentiment?: NewsSentiment;
+}
+
+export interface IndiaNewsSection {
+  id: string;
+  title: string;
+  description: string;
+  count: number;
+  status: string;
+  sentiment_summary?: SentimentSummary;
+  items: PythonNewsItem[];
+}
+
+export interface IndiaNewsPayload {
+  region: string;
+  source: string;
+  fetched_at: string;
+  cache: string;
+  market_sentiment?: SentimentSummary;
+  sections: IndiaNewsSection[];
 }
 
 export interface StockSearchResult {
@@ -111,6 +170,15 @@ export async function fetchNews(symbol: string, companyName?: string) {
     {},
     20_000,
   );
+}
+
+export async function fetchIndiaNewsSections(options: { section?: string; limit?: number; refresh?: boolean } = {}) {
+  const params = new URLSearchParams();
+  if (options.section) params.set('section', options.section);
+  if (options.limit) params.set('limit', String(options.limit));
+  if (options.refresh) params.set('refresh', 'true');
+  const qs = params.toString();
+  return request<IndiaNewsPayload>(`/internal/news/india/sections${qs ? `?${qs}` : ''}`, {}, 25_000);
 }
 
 export async function fetchFundamentalAnalysis(symbol: string, refresh = false) {

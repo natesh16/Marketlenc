@@ -38,9 +38,9 @@ def normalize_symbol(symbol: str) -> str:
     ticker = str(symbol or "").strip().upper()
     if not ticker:
         raise ValueError("symbol is required")
-    if not ticker.endswith((".NS", ".BO")):
-        ticker += ".NS"
-    return ticker
+    if ticker.startswith("^") or ticker.endswith((".NS", ".BO")):
+        return ticker
+    return f"{ticker}.NS"
 
 
 def _num(value):
@@ -70,13 +70,16 @@ def _fast_get(fast, *keys):
     return None
 
 
-def _cache_get(cache, key):
+def _cache_get(cache, key, max_age_seconds: int | None = None):
     with _LOCK:
         hit = cache.get(key)
     if not hit:
         return None
     stored_at, value = hit
-    ttl = quote_ttl_seconds() if cache is _QUOTE_CACHE else technicals_ttl_seconds()
+    if cache is _QUOTE_CACHE:
+        ttl = max_age_seconds if max_age_seconds is not None else quote_ttl_seconds()
+    else:
+        ttl = technicals_ttl_seconds()
     if time.time() - stored_at > ttl:
         return None
     return value
@@ -140,15 +143,16 @@ def _is_rate_limit_exc(exc: Exception) -> bool:
     return "429" in text or "too many requests" in text or "rate limit" in text
 
 
-def _quote_one(symbol: str) -> dict:
+def _quote_one(symbol: str, include_technicals: bool = True, max_age_seconds: int | None = None) -> dict:
     global _RATE_LIMITED_UNTIL
     ticker = normalize_symbol(symbol)
-    cached = _cache_get(_QUOTE_CACHE, ticker)
+    cache_key = ticker if include_technicals else f"lite:{ticker}"
+    cached = _cache_get(_QUOTE_CACHE, cache_key, max_age_seconds=max_age_seconds)
     if cached is not None:
         return {**cached, "cache": "hit"}
 
-    with _symbol_lock(ticker):
-        cached = _cache_get(_QUOTE_CACHE, ticker)
+    with _symbol_lock(cache_key):
+        cached = _cache_get(_QUOTE_CACHE, cache_key, max_age_seconds=max_age_seconds)
         if cached is not None:
             return {**cached, "cache": "hit"}
         if time.time() < _RATE_LIMITED_UNTIL:
@@ -196,7 +200,7 @@ def _quote_one(symbol: str) -> dict:
         if price is None:
             raise ValueError(f"No quote available for {ticker}. Check the NSE/BSE symbol or provider availability.")
 
-        tech = _technicals(ticker)
+        tech = _technicals(ticker) if include_technicals else {}
         if year_high is None:
             year_high = tech.get("year_high")
         if year_low is None:
@@ -232,15 +236,19 @@ def _quote_one(symbol: str) -> dict:
             "is_stale": False,
             "cache": "miss",
         }
-        _cache_put(_QUOTE_CACHE, ticker, {k: v for k, v in quote.items() if k != "cache"})
+        _cache_put(_QUOTE_CACHE, cache_key, {k: v for k, v in quote.items() if k != "cache"})
         return quote
 
 
-def get_quote(symbol: str) -> dict:
-    return _quote_one(symbol)
+def get_quote(symbol: str, include_technicals: bool = True, max_age_seconds: int | None = None) -> dict:
+    return _quote_one(symbol, include_technicals=include_technicals, max_age_seconds=max_age_seconds)
 
 
-def get_quotes(symbols: list[str]) -> list[dict]:
+def get_quotes(
+    symbols: list[str],
+    include_technicals: bool = True,
+    max_age_seconds: int | None = None,
+) -> list[dict]:
     unique: list[str] = []
     seen = set()
     for symbol in symbols:
@@ -255,7 +263,10 @@ def get_quotes(symbols: list[str]) -> list[dict]:
         return []
     results = []
     with ThreadPoolExecutor(max_workers=min(8, len(unique))) as pool:
-        futures = {pool.submit(_quote_one_safe, ticker): ticker for ticker in unique}
+        futures = {
+            pool.submit(_quote_one_safe, ticker, include_technicals, max_age_seconds): ticker
+            for ticker in unique
+        }
         for future, ticker in futures.items():
             results.append(future.result())
     order = {symbol: index for index, symbol in enumerate(unique)}
@@ -263,9 +274,9 @@ def get_quotes(symbols: list[str]) -> list[dict]:
     return results
 
 
-def _quote_one_safe(ticker: str) -> dict:
+def _quote_one_safe(ticker: str, include_technicals: bool = True, max_age_seconds: int | None = None) -> dict:
     try:
-        return _quote_one(ticker)
+        return _quote_one(ticker, include_technicals=include_technicals, max_age_seconds=max_age_seconds)
     except Exception as exc:
         return {
             "symbol": ticker, "error": str(exc)[:220], "market_state": market_state(),
@@ -311,3 +322,83 @@ def provider_status() -> dict:
         "technicals_cache_ttl_seconds": technicals_ttl_seconds(),
         "as_of": datetime.now(tz=timezone.utc).isoformat(),
     }
+
+
+_INDIA_INDICES = [
+    {"symbol": "^NSEI", "label": "NIFTY 50", "exchange": "NSE", "kind": "index"},
+    {"symbol": "^BSESN", "label": "SENSEX", "exchange": "BSE", "kind": "index"},
+    {"symbol": "^NSEBANK", "label": "NIFTY BANK", "exchange": "NSE", "kind": "index"},
+    {"symbol": "^CNXIT", "label": "NIFTY IT", "exchange": "NSE", "kind": "index"},
+    {"symbol": "^INDIAVIX", "label": "INDIA VIX", "exchange": "NSE", "kind": "index"},
+]
+
+_INDIA_BENCHMARKS = [
+    {"symbol": "RELIANCE.NS", "label": "RELIANCE", "exchange": "NSE", "kind": "stock"},
+    {"symbol": "TCS.NS", "label": "TCS", "exchange": "NSE", "kind": "stock"},
+    {"symbol": "HDFCBANK.NS", "label": "HDFCBANK", "exchange": "NSE", "kind": "stock"},
+    {"symbol": "INFY.NS", "label": "INFY", "exchange": "NSE", "kind": "stock"},
+    {"symbol": "SBIN.NS", "label": "SBIN", "exchange": "NSE", "kind": "stock"},
+    {"symbol": "ITC.NS", "label": "ITC", "exchange": "NSE", "kind": "stock"},
+]
+
+
+def _fetch_overview_item(meta: dict, force: bool = False) -> dict:
+    sym = meta["symbol"]
+    cache_key = f"lite:{sym}"
+    if force:
+        with _LOCK:
+            _QUOTE_CACHE.pop(cache_key, None)
+    try:
+        q = _quote_one(sym, include_technicals=False)
+        return {
+            "symbol": meta["label"],
+            "ticker": sym,
+            "exchange": meta["exchange"],
+            "kind": meta["kind"],
+            "price": q.get("price"),
+            "previous_close": q.get("previous_close"),
+            "change": q.get("change"),
+            "change_pct": q.get("change_pct"),
+            "day_high": q.get("day_high"),
+            "day_low": q.get("day_low"),
+            "as_of": q.get("as_of"),
+            "is_stale": bool(q.get("is_stale")),
+        }
+    except Exception as exc:
+        return {
+            "symbol": meta["label"],
+            "ticker": sym,
+            "exchange": meta["exchange"],
+            "kind": meta["kind"],
+            "price": None,
+            "change": None,
+            "change_pct": None,
+            "error": str(exc)[:180],
+            "is_stale": True,
+        }
+
+
+def get_india_overview(force: bool = False) -> dict:
+    """Return live/delayed quotes for Indian national indices and key benchmark stocks."""
+    if not force:
+        cached = _cache_get(_QUOTE_CACHE, "india:overview")
+        if cached is not None:
+            return {**cached, "cache": "hit"}
+
+    all_meta = _INDIA_INDICES + _INDIA_BENCHMARKS
+    with ThreadPoolExecutor(max_workers=min(8, len(all_meta))) as pool:
+        fetched = list(pool.map(lambda meta: _fetch_overview_item(meta, force=force), all_meta))
+
+    indices = [item for item in fetched if item["kind"] == "index"]
+    stocks = [item for item in fetched if item["kind"] == "stock"]
+    payload = {
+        "market_state": market_state(),
+        "provider": _PROVIDER,
+        "delay_seconds": _DELAY_SECONDS,
+        "fetched_at": now_utc().isoformat(),
+        "indices": indices,
+        "stocks": stocks,
+        "cache": "miss",
+    }
+    _cache_put(_QUOTE_CACHE, "india:overview", {k: v for k, v in payload.items() if k != "cache"})
+    return payload

@@ -1,5 +1,6 @@
 import { formatDateTime, money, safeUrl, signedPercent } from './format';
-import type { AlertEvent } from './types';
+import { analyzeHeadlineSentiment } from './newsSentiment';
+import type { AlertEvent, NewsSentiment } from './types';
 
 export interface AlertDetailItem {
   label: string;
@@ -14,6 +15,7 @@ export interface FormattedAlertNotification {
   url: string | null;
   details: AlertDetailItem[];
   tone: 'info' | 'warning' | 'error';
+  sentiment?: NewsSentiment;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -52,7 +54,25 @@ export function formatAlertEvent(event: AlertEvent): FormattedAlertNotification 
   const title = event.title.replace(symbolPrefix, '').trim() || event.title;
 
   const details: AlertDetailItem[] = [];
+  let sentiment: NewsSentiment | undefined;
   if (event.type === 'news_mention') {
+    const rawSentiment = payload.sentiment as Partial<NewsSentiment> | undefined;
+    if (
+      rawSentiment &&
+      (rawSentiment.label === 'positive' || rawSentiment.label === 'negative' || rawSentiment.label === 'neutral') &&
+      typeof rawSentiment.tag === 'string'
+    ) {
+      sentiment = {
+        label: rawSentiment.label,
+        tag: rawSentiment.tag,
+        score: Number(rawSentiment.score ?? 0),
+        confidence: rawSentiment.confidence ?? 'low',
+        reason: typeof rawSentiment.reason === 'string' ? rawSentiment.reason : '',
+      };
+    } else {
+      const headline = typeof payload.title === 'string' && payload.title.trim() ? payload.title : title;
+      sentiment = analyzeHeadlineSentiment(headline);
+    }
     const publisher = typeof payload.publisher === 'string' && payload.publisher.trim() ? payload.publisher.trim() : null;
     if (publisher) {
       details.push({ label: 'Source', value: publisher });
@@ -102,5 +122,6 @@ export function formatAlertEvent(event: AlertEvent): FormattedAlertNotification 
     url,
     details,
     tone,
+    sentiment,
   };
 }

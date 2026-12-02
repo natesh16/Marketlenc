@@ -5,7 +5,7 @@ import { validateBody } from '../../middleware/validate.js';
 import { ALERT_TYPES, AlertEvent, AlertRule } from '../../models/Alert.js';
 import { normalizeSymbol } from '../../utils/symbols.js';
 import { eventBus } from '../events.js';
-import { runAlertSweep, runWatchlistNewsSweep } from './alertEngine.js';
+import { getAlertMonitorSnapshot, runAlertSweep, runPriceAlertTick, runWatchlistNewsSweep } from './alertEngine.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
@@ -53,6 +53,9 @@ router.post(
   validateBody(ruleSchema),
   asyncHandler(async (req, res) => {
     const rule = await AlertRule.create({ ...req.body, symbol: normalizeSymbol(req.body.symbol) });
+    if (rule.enabled && rule.type !== 'news_mention') {
+      void runPriceAlertTick({ symbol: rule.symbol, force: true }).catch(() => undefined);
+    }
     res.status(201).json({ rule: rule.toObject() });
   }),
 );
@@ -70,6 +73,9 @@ router.patch(
   asyncHandler(async (req, res) => {
     const rule = await AlertRule.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true }).lean();
     if (!rule) throw new AppError(404, 'alert_rule_not_found', 'Alert rule not found');
+    if (rule.enabled && rule.type !== 'news_mention') {
+      void runPriceAlertTick({ symbol: rule.symbol, force: true }).catch(() => undefined);
+    }
     res.json({ rule });
   }),
 );
@@ -149,6 +155,23 @@ router.get(
     const recent = await AlertEvent.find().sort({ createdAt: -1 }).limit(20).lean();
     sse.send('snapshot', { events: recent });
     const unsubscribe = eventBus.onAlert((payload) => sse.send('alert', payload));
+    res.on('close', unsubscribe);
+  }),
+);
+
+router.get(
+  '/monitor',
+  asyncHandler(async (_req, res) => {
+    res.json(getAlertMonitorSnapshot());
+  }),
+);
+
+router.get(
+  '/monitor/stream',
+  asyncHandler(async (req, res) => {
+    const sse = openSse(req, res);
+    sse.send('monitor', getAlertMonitorSnapshot());
+    const unsubscribe = eventBus.onAlertMonitor((payload) => sse.send('monitor', payload));
     res.on('close', unsubscribe);
   }),
 );

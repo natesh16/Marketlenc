@@ -93,7 +93,7 @@ async function fallbackQuotes(symbols: string[]): Promise<Map<string, LiveQuote>
 
 export async function getQuotes(
   rawSymbols: string[],
-  options: { force?: boolean } = {},
+  options: { force?: boolean; maxAgeMs?: number; includeTechnicals?: boolean } = {},
 ): Promise<{ quotes: LiveQuote[]; marketState: string; providerStatus?: unknown }> {
   const symbols: string[] = [];
   for (const raw of rawSymbols) {
@@ -106,7 +106,7 @@ export async function getQuotes(
   }
   if (!symbols.length) return { quotes: [], marketState: istNow().state };
 
-  const ttl = quoteTtlMs();
+  const ttl = options.maxAgeMs ?? quoteTtlMs();
   const now = Date.now();
   const quotes: LiveQuote[] = [];
   const missing: string[] = [];
@@ -121,13 +121,18 @@ export async function getQuotes(
   }
 
   if (missing.length) {
-    const batchKey = [...missing].sort().join(',');
+    const technicals = options.includeTechnicals !== false;
+    const maxAgeSeconds = options.maxAgeMs != null ? Math.max(1, Math.round(options.maxAgeMs / 1000)) : undefined;
+    const batchKey = `${[...missing].sort().join(',')}:${technicals ? '1' : '0'}:${maxAgeSeconds ?? 'default'}`;
     let pending = inFlightBatches.get(batchKey);
     if (!pending) {
       pending = (async () => {
         const fetched = new Map<string, LiveQuote>();
         try {
-          const response = await fetchQuotes(missing.map(providerSymbol));
+          const response = await fetchQuotes(missing.map(providerSymbol), {
+            technicals,
+            maxAgeSeconds,
+          });
           const byBase = new Map<string, PythonQuote>();
           for (const quote of response.quotes ?? []) byBase.set(baseFromProvider(quote.symbol), quote);
           for (const symbol of missing) {
@@ -145,12 +150,25 @@ export async function getQuotes(
               );
               continue;
             }
-            const quote: LiveQuote = { ...(upstream as LiveQuote), symbol, cache: 'provider' };
-            if (quote.error) {
+            const prevQuote = cache.get(symbol)?.quote;
+            const rawQuote: LiveQuote = { ...(upstream as LiveQuote), symbol, cache: 'provider' };
+            if (rawQuote.error) {
               const fallback = await fallbackQuotes([symbol]);
-              fetched.set(symbol, fallback.get(symbol) ?? quote);
+              fetched.set(symbol, fallback.get(symbol) ?? rawQuote);
               continue;
             }
+            const quote: LiveQuote = !technicals && prevQuote
+              ? {
+                  ...rawQuote,
+                  rsi14: rawQuote.rsi14 ?? prevQuote.rsi14 ?? null,
+                  ma20: rawQuote.ma20 ?? prevQuote.ma20 ?? null,
+                  ma50: rawQuote.ma50 ?? prevQuote.ma50 ?? null,
+                  ma200: rawQuote.ma200 ?? prevQuote.ma200 ?? null,
+                  year_high: rawQuote.year_high ?? prevQuote.year_high ?? null,
+                  year_low: rawQuote.year_low ?? prevQuote.year_low ?? null,
+                  avg_volume_20d: rawQuote.avg_volume_20d ?? prevQuote.avg_volume_20d ?? null,
+                }
+              : rawQuote;
             cache.set(symbol, { at: Date.now(), quote });
             persistQuote(quote);
             fetched.set(symbol, quote);

@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { safeUrl } from '../lib/format';
+import { sentimentGlyph } from '../lib/newsSentiment';
+import type { NewsSentiment } from '../lib/types';
 
 export interface ToastDetail {
   label: string;
@@ -13,6 +15,7 @@ export interface ToastItem {
   title: string;
   body?: string;
   tone?: 'info' | 'success' | 'warning' | 'error';
+  sentiment?: NewsSentiment;
   details?: ToastDetail[];
   actionHref?: string;
   actionLabel?: string;
@@ -55,9 +58,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             return (
               <div key={item.id} className={`toast toast-${item.tone ?? 'info'}`}>
                 <div className="toast-body">
-                  {(item.badge || item.timestamp) && (
+                  {(item.badge || item.sentiment || item.timestamp) && (
                     <div className="toast-meta">
-                      {item.badge && <span className={`toast-badge ${item.tone ?? 'info'}`}>{item.badge}</span>}
+                      <div className="toast-meta-badges">
+                        {item.badge && <span className={`toast-badge ${item.tone ?? 'info'}`}>{item.badge}</span>}
+                        {item.sentiment && (
+                          <span className={`sentiment-tag ${item.sentiment.label}`} title={item.sentiment.reason}>
+                            {sentimentGlyph(item.sentiment.label)} {item.sentiment.tag}
+                          </span>
+                        )}
+                      </div>
                       {item.timestamp && <small className="toast-time">{item.timestamp}</small>}
                     </div>
                   )}

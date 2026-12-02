@@ -5,6 +5,7 @@ import ChangePasswordModal from '../features/auth/ChangePasswordModal';
 import { formatAlertEvent } from '../lib/alerts';
 import { formatTime, relativeTime } from '../lib/format';
 import { useAlertsLive, useMarketStatus } from '../hooks/useMarket';
+import IndiaTickerBar from './IndiaTickerBar';
 import { useToast } from './ToastContext';
 
 const stateLabel: Record<string, string> = {
@@ -27,6 +28,7 @@ export default function Layout() {
       title: formatted.title,
       body: formatted.message,
       tone: formatted.tone,
+      sentiment: formatted.sentiment,
       details: formatted.details,
       actionHref: formatted.url ?? undefined,
       actionLabel: 'Read article ↗',
@@ -49,6 +51,7 @@ export default function Layout() {
           </NavLink>
           <NavLink to="/fundamental">Fundamentals</NavLink>
           <NavLink to="/research">Research</NavLink>
+          <NavLink to="/news">News</NavLink>
           <NavLink to="/alerts">
             Alerts
             {unread > 0 && <span className="badge-count">{unread > 99 ? '99+' : unread}</span>}
@@ -84,6 +87,8 @@ export default function Layout() {
       </header>
 
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
+
+      <IndiaTickerBar />
 
       <main className="page-shell">
         <Outlet />

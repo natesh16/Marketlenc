@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, apiGet, apiUrl } from '../lib/api';
-import type { AlertEvent, MarketStatus } from '../lib/types';
+import type { AlertEvent, IndiaOverviewResponse, MarketStatus, Quote } from '../lib/types';
 
 export function useMarketStatus(intervalMs = 30_000) {
   const [status, setStatus] = useState<MarketStatus | null>(null);
@@ -99,4 +99,123 @@ export function useGlobalAlertRefresh(refreshMs = 60_000) {
     return () => clearInterval(timer);
   }, [refreshMs]);
   return tick;
+}
+
+export function useIndiaOverview() {
+  const [data, setData] = useState<IndiaOverviewResponse | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const fetchNow = useCallback(async (refresh = false) => {
+    try {
+      const payload = await apiGet<IndiaOverviewResponse>(
+        `/market/india-overview${refresh ? '?refresh=true' : ''}`,
+      );
+      setData(payload);
+      setError('');
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 429)) {
+        setError(e instanceof Error ? e.message : 'India market overview unavailable');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    void fetchNow(false);
+
+    const source = new EventSource(apiUrl('/market/stream/india-overview'));
+    source.onopen = () => {
+      if (!disposed) setConnected(true);
+    };
+    source.onerror = () => {
+      if (!disposed) setConnected(false);
+    };
+    const onOverview = (event: MessageEvent) => {
+      try {
+        const payload = JSON.parse(event.data) as IndiaOverviewResponse;
+        if (!disposed) {
+          setData(payload);
+          setLoading(false);
+          setError('');
+        }
+      } catch {
+        // Ignore malformed SSE frames.
+      }
+    };
+    source.addEventListener('overview', onOverview as EventListener);
+
+    const fallbackTimer = window.setInterval(() => {
+      if (!disposed && !document.hidden) {
+        void fetchNow(false);
+      }
+    }, 60_000);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(fallbackTimer);
+      source.close();
+    };
+  }, [fetchNow]);
+
+  return { data, connected, loading, error, refreshNow: () => fetchNow(true) };
+}
+
+export interface AlertMonitorSnapshot {
+  intervalMs: number;
+  activeSymbols: string[];
+  quotes: Record<string, Quote>;
+  lastCheckedAt: string | null;
+  marketState?: string;
+}
+
+export function useAlertMonitor() {
+  const [snapshot, setSnapshot] = useState<AlertMonitorSnapshot>({
+    intervalMs: 1000,
+    activeSymbols: [],
+    quotes: {},
+    lastCheckedAt: null,
+  });
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+
+    const loadInitial = async () => {
+      try {
+        const payload = await apiGet<AlertMonitorSnapshot>('/alerts/monitor');
+        if (!disposed) setSnapshot(payload);
+      } catch {
+        // Non-critical; SSE will hydrate.
+      }
+    };
+    void loadInitial();
+
+    const source = new EventSource(apiUrl('/alerts/monitor/stream'));
+    source.onopen = () => {
+      if (!disposed) setConnected(true);
+    };
+    source.onerror = () => {
+      if (!disposed) setConnected(false);
+    };
+    const onMonitor = (event: MessageEvent) => {
+      try {
+        const payload = JSON.parse(event.data) as AlertMonitorSnapshot;
+        if (!disposed) setSnapshot(payload);
+      } catch {
+        // Ignore malformed SSE frames.
+      }
+    };
+    source.addEventListener('monitor', onMonitor as EventListener);
+
+    return () => {
+      disposed = true;
+      source.close();
+    };
+  }, []);
+
+  return { ...snapshot, connected };
 }
