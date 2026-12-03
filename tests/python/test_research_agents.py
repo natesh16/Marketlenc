@@ -97,3 +97,22 @@ def test_fundamental_engine_exposes_institutions_and_public_shareholding():
     sh_cat = next(c for c in analysis["scorecard"]["categories"] if c["category"] == "Shareholding Trends")
     assert sh_cat["available"] is True
     assert sh_cat["score"] == 8
+
+
+def test_fundamental_engine_keeps_foreign_direct_investment_separate_from_fpi():
+    pack = sample_pack()
+    pack["shareholding"] = {
+        "promoters_pct": None,
+        "fii_pct": 10.31,
+        "dii_pct": 49.82,
+        "mutual_funds_pct": 17.02,
+        "foreign_institutions_including_fdi_pct": 33.22,
+        "foreign_direct_investment_pct": 22.91,
+        "public_pct": 17.63,
+        "source": "User-uploaded BSE XBRL shareholding pattern",
+    }
+    sh = compute_fundamental_analysis(pack)["shareholding"]
+    assert sh["fii_pct"] == 10.31
+    assert sh["foreign_direct_investment_pct"] == 22.91
+    assert sh["foreign_institutions_including_fdi_pct"] == 33.22
+    assert sh["dii_pct"] == 49.82

@@ -189,8 +189,13 @@ def compute_fundamental_analysis(pack: dict) -> dict:
     fii = _num(sh.get("fii_pct"))
     dii = _num(sh.get("dii_pct"))
     inst = _num(sh.get("institutions_pct"))
-    if fii is not None or dii is not None:
-        inst_total = (fii or 0.0) + (dii or 0.0)
+    fdi = _num(sh.get("foreign_direct_investment_pct"))
+    foreign_total = _num(sh.get("foreign_institutions_including_fdi_pct"))
+    if foreign_total is not None or fii is not None or fdi is not None or dii is not None:
+        # The parent "foreign institutions including FDI" total already contains
+        # FPI/FII, so only add FDI separately when the parent total is missing.
+        foreign = foreign_total if foreign_total is not None else (fii or 0.0) + (fdi or 0.0)
+        inst_total = foreign + (dii or 0.0)
     else:
         inst_total = inst
 
@@ -205,8 +210,11 @@ def compute_fundamental_analysis(pack: dict) -> dict:
                 pts += 4
             elif inst_total > 0:
                 pts += 2
-        if fii is not None or dii is not None:
-            reason = f"Promoter {prom if prom is not None else '—'}%, FII {fii if fii is not None else '—'}%, DII {dii if dii is not None else '—'}%."
+        if fii is not None or dii is not None or fdi is not None:
+            reason = (f"Promoter {prom if prom is not None else '—'}%, "
+                      f"FII/FPI {fii if fii is not None else '—'}%, "
+                      f"FDI {fdi if fdi is not None else '—'}%, "
+                      f"DII {dii if dii is not None else '—'}%.")
         else:
             reason = f"Promoter/Insider {prom if prom is not None else '—'}%, Institutions {inst if inst is not None else '—'}%."
         categories.append({"category": "Shareholding Trends", "weight": 10, "score": min(10, pts), "available": True, "reason": reason})
@@ -300,6 +308,8 @@ def compute_fundamental_analysis(pack: dict) -> dict:
             "fii_pct": _round(fii),
             "dii_pct": _round(dii),
             "mutual_funds_pct": _round(_num(sh.get("mutual_funds_pct"))),
+            "foreign_institutions_including_fdi_pct": _round(foreign_total),
+            "foreign_direct_investment_pct": _round(fdi),
             "public_pct": _round(public_pct),
             "institutions_count": sh.get("institutions_count"),
             "source": sh.get("source"),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Bar,
@@ -64,7 +64,16 @@ interface FundamentalPayload {
   }>;
 }
 
-const PIE_COLORS = ['#2563eb', '#047857', '#d97706', '#64748b'];
+const PIE_COLORS = [
+  '#2563eb',
+  '#047857',
+  '#d97706',
+  '#64748b',
+  '#7c3aed',
+  '#dc2626',
+  '#0891b2',
+  '#65a30d',
+];
 
 function fmtNum(val: number | null | undefined, suffix = ''): string {
   if (val == null || !Number.isFinite(Number(val))) return '—';
@@ -89,26 +98,34 @@ function round2(n: number): number {
  * Build a non-overlapping shareholding pie.
  *
  * Two data shapes are supported:
- *  - Official NSE/BSE split (`fii_pct`/`dii_pct` present): Promoters, FII/FPI,
- *    DII, Mutual Funds, Public/Others. Mutual Funds is a child category inside
- *    domestic institutions (DII); it is carved out of DII instead of being added
- *    on top, so slices never double-count and totals reconcile to ~100%.
+ *  - Official NSE/BSE split (`fii_pct`/`dii_pct`/`foreign_direct_investment_pct`
+ *    present): Promoters, FII/FPI, FDI, DII, Mutual Funds, Public/Others. Mutual
+ *    Funds is a child category inside domestic institutions (DII), so it is
+ *    carved out of DII instead of being added on top. FDI is reported separately
+ *    from FPI, and the parent "foreign institutions including FDI" total is used
+ *    so no foreign holding is dropped.
  *  - Provider summary (Yahoo): Promoters/Insiders, Institutions, Public/Others.
  */
 export function buildShareholdingPie(sh: Record<string, any>): { slices: ShareholdingSlice[]; hasOfficialSplit: boolean } {
   const promoters = toPct(sh.promoters_pct);
   const fii = toPct(sh.fii_pct);
+  const fdi = toPct(sh.foreign_direct_investment_pct);
+  const foreignParent = toPct(sh.foreign_institutions_including_fdi_pct);
   const dii = toPct(sh.dii_pct);
   const mutualFunds = toPct(sh.mutual_funds_pct);
   const providedPublic = toPct(sh.public_pct);
 
-  const hasOfficialSplit = fii > 0 || dii > 0;
+  const hasOfficialSplit = fii > 0 || dii > 0 || fdi > 0 || foreignParent > 0;
 
   let raw: ShareholdingSlice[];
   if (hasOfficialSplit) {
+    // The parent total already contains FPI/FII and FDI. Fall back to the
+    // components when a filing only exposes the detail rows.
+    const foreignReported = Math.max(foreignParent, fii + fdi);
+    const otherForeign = Math.max(0, foreignReported - fii - fdi);
     // DII total already includes mutual funds; carve MF out to avoid double counting.
     const diiExclMf = Math.max(0, dii - mutualFunds);
-    const usedBeforePublic = promoters + fii + dii; // DII total incl. mutual funds
+    const usedBeforePublic = promoters + foreignReported + dii;
     const remainingPublic = Math.max(0, 100 - usedBeforePublic);
     // Prefer an explicit public figure only when it keeps the total from exceeding 100%.
     const publicOthers =
@@ -117,6 +134,8 @@ export function buildShareholdingPie(sh: Record<string, any>): { slices: Shareho
     raw = [
       { name: 'Promoters', value: promoters },
       { name: 'FII / FPI', value: fii },
+      { name: 'FDI', value: fdi },
+      { name: fii > 0 || fdi > 0 ? 'Other foreign' : 'Foreign institutions', value: otherForeign },
       { name: 'DII', value: diiExclMf },
       { name: 'Mutual Funds', value: Math.min(mutualFunds, dii) },
       { name: 'Public / Others', value: publicOthers },
@@ -134,6 +153,55 @@ export function buildShareholdingPie(sh: Record<string, any>): { slices: Shareho
     .filter((d) => Number.isFinite(d.value) && d.value > 0);
 
   return { slices, hasOfficialSplit };
+}
+
+/**
+ * Shareholding pie with labels that only appear when the chart is wide enough.
+ * On narrow screens the outside labels were clipped by the card, so the legend
+ * and the value chips below carry the same information instead.
+ */
+function ShareholdingChart({ slices }: { slices: ShareholdingSlice[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const showLabels = width >= 520;
+
+  return (
+    <div ref={ref} style={{ width: '100%', height: 270 }}>
+      <ResponsiveContainer>
+        <PieChart>
+          <Pie
+            data={slices}
+            dataKey="value"
+            nameKey="name"
+            cx="50%"
+            cy="50%"
+            outerRadius={84}
+            isAnimationActive={false}
+            label={showLabels ? ({ name, value }) => `${name} (${Number(value).toFixed(1)}%)` : false}
+            labelLine={showLabels}
+          >
+            {slices.map((entry, idx) => (
+              <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+            ))}
+          </Pie>
+          <Tooltip formatter={(val: unknown, name: string) => [`${Number(val).toFixed(2)}%`, name]} />
+          <Legend />
+        </PieChart>
+      </ResponsiveContainer>
+    </div>
+  );
 }
 
 function formatStatementCell(column: string, value: unknown): string {
@@ -432,28 +500,7 @@ export default function FundamentalPage() {
                 <p className="muted">Shareholding breakdown unavailable for this ticker.</p>
               ) : (
                 <>
-                  <div style={{ width: '100%', height: 270 }}>
-                    <ResponsiveContainer>
-                      <PieChart>
-                        <Pie
-                          data={shareholdingPie}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={84}
-                          isAnimationActive={false}
-                          label={({ name, value }) => `${name} (${Number(value).toFixed(1)}%)`}
-                        >
-                          {shareholdingPie.map((entry, idx) => (
-                            <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(val: unknown) => [`${Number(val).toFixed(2)}%`, 'Share']} />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
+                  <ShareholdingChart slices={shareholdingPie} />
                   <div className="toast-details" style={{ marginTop: 10 }}>
                     {shareholdingPie.map((item) => (
                       <span key={item.name} className="toast-detail">
