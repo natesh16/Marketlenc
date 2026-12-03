@@ -10,6 +10,7 @@ const FundamentalPage = lazy(() => import('../features/fundamental/FundamentalPa
 const ResearchPage = lazy(() => import('../features/research/ResearchPage'));
 const NewsPage = lazy(() => import('../features/news/NewsPage'));
 const AlertsPage = lazy(() => import('../features/alerts/AlertsPage'));
+const InPlayPage = lazy(() => import('../features/intraday/InPlayPage'));
 
 function RouteFallback() {
   return (
@@ -41,6 +42,8 @@ export default function App() {
                 <Route path="research/:symbol" element={<ResearchPage />} />
                 <Route path="news" element={<NewsPage />} />
                 <Route path="alerts" element={<AlertsPage />} />
+                <Route path="in-play" element={<InPlayPage />} />
+                <Route path="in-play/:symbol" element={<InPlayPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

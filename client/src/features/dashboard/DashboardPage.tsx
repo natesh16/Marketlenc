@@ -260,6 +260,7 @@ export default function DashboardPage() {
                         </button>
                       </td>
                       <td className="row-actions">
+                        <Link className="button secondary small" to={`/in-play/${item.symbol}`}>In Play</Link>
                         <Link className="button secondary small" to={`/fundamental/${item.symbol}`}>Fundamentals</Link>
                         <Link className="button small" to={`/research/${item.symbol}`}>Analyze</Link>
                         <button className="secondary small" onClick={() => void remove(item.symbol)}>Remove</button>

@@ -15,6 +15,7 @@ import alertRoutes from './services/monitoring/alertRoutes.js';
 import monitorRoutes from './services/monitoring/monitorRoutes.js';
 import configRoutes from './services/config/configRoutes.js';
 import fundamentalRoutes from './services/fundamental/fundamentalRoutes.js';
+import intradayRoutes from './services/market/intradayRoutes.js';
 import authRoutes from './services/auth/authRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
@@ -135,6 +136,7 @@ app.use('/api/v1/alerts', requireAuth, alertRoutes);
 app.use('/api/v1/monitor', requireAuth, monitorRoutes);
 app.use('/api/v1/config', requireAuth, configRoutes);
 app.use('/api/v1/fundamental', requireAuth, fundamentalRoutes);
+app.use('/api/v1/intraday', requireAuth, intradayRoutes);
 
 // Serve the built React application when it is present. In local development
 // Vite serves the client on port 5173 and proxies /api to this server.

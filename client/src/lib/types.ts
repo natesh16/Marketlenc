@@ -198,3 +198,77 @@ export interface ResearchResult {
   generated_at_utc?: string;
   disclaimer?: string;
 }
+
+export type StockInPlayStatus = 'HIGH_CONVICTION' | 'WATCHLIST' | 'IGNORE';
+export type CatalystType = 'EARNINGS' | 'ORDER_WIN' | 'REGULATORY' | 'MACRO' | 'BLOCK_DEAL' | 'NONE';
+export type DirectionalBias = 'BULLISH' | 'BEARISH' | 'VOLATILE_TWO_WAY' | 'NEUTRAL';
+
+export interface StockInPlayVerdict {
+  ticker: string;
+  in_play_status: StockInPlayStatus;
+  catalyst_type: CatalystType;
+  directional_bias: DirectionalBias;
+  catalyst_summary: string;
+  key_risk_or_trap: string;
+  intraday_execution_note: string;
+}
+
+export interface StockInPlayMetrics {
+  price?: number | null;
+  previous_close?: number | null;
+  day_open?: number | null;
+  day_high?: number | null;
+  day_low?: number | null;
+  change?: number | null;
+  change_pct?: number | null;
+  gap_pct?: number | null;
+  day_range_pct?: number | null;
+  volume?: number | null;
+  avg_volume_20d?: number | null;
+  rvol?: number | null;
+  rvol_abnormal?: boolean;
+  rsi14?: number | null;
+  ma20?: number | null;
+  vwap?: number | null;
+  opening_range_high?: number | null;
+  opening_range_low?: number | null;
+  year_high?: number | null;
+  year_low?: number | null;
+  as_of?: string;
+  market_state?: MarketState;
+  provider?: string;
+  delay_seconds?: number;
+}
+
+export interface StockInPlayResponse {
+  verdict: StockInPlayVerdict;
+  sector: string;
+  company_name?: string | null;
+  metrics: StockInPlayMetrics;
+  headlines: Array<{
+    title?: string;
+    publisher?: string;
+    published_at?: string;
+    url?: string;
+    sentiment?: NewsSentimentLabel;
+  }>;
+  news_status?: string;
+  macro_snapshot?: {
+    indices?: Array<{ symbol?: string; price?: number | null; change_pct?: number | null }>;
+    headlines?: Array<{ section?: string; title?: string; publisher?: string; published_at?: string }>;
+  };
+  meta?: {
+    provider?: string | null;
+    model?: string | null;
+    latency_ms?: number | null;
+    fallback?: boolean;
+    generated_at_utc?: string;
+  };
+  api_cache?: string;
+}
+
+export interface WatchlistInPlayScanResponse {
+  results: StockInPlayResponse[];
+  errors?: Array<{ symbol: string; error: string }>;
+  scanned_at_utc: string;
+}

@@ -219,3 +219,35 @@ export async function runResearch(symbol: string, evidence: unknown, refresh: bo
     env.RESEARCH_TIMEOUT_MS,
   );
 }
+
+export interface StockInPlayRequestPayload {
+  sector?: string;
+  news_feed?: string;
+  market_data?: string;
+  macro_context?: string;
+  refresh?: boolean;
+}
+
+export async function fetchStockInPlay(symbol: string, body: StockInPlayRequestPayload = {}) {
+  return request<Record<string, unknown>>(
+    `/internal/intraday/stock-in-play/${encodeURIComponent(symbol)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    60_000,
+  );
+}
+
+export async function scanWatchlistInPlay(symbols: string[], refresh = false) {
+  return request<Record<string, unknown>>(
+    '/internal/intraday/watchlist-scan',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbols, refresh }),
+    },
+    120_000,
+  );
+}

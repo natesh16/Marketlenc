@@ -24,6 +24,7 @@ from providers import quotes  # noqa: E402
 from providers.market_clock import describe as market_describe  # noqa: E402
 from app.research import router as research_router  # noqa: E402
 from app.quotes import router as quotes_router  # noqa: E402
+from app.intraday import router as intraday_router  # noqa: E402
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("marketlens.python")
@@ -37,6 +38,7 @@ app.add_middleware(
 )
 app.include_router(research_router)
 app.include_router(quotes_router)
+app.include_router(intraday_router)
 
 MAX_UPLOAD = int(os.getenv("MAX_UPLOAD_MB", "25")) * 1024 * 1024
 ALLOWED_SHARE = {".csv", ".xls", ".xlsx", ".xml", ".xbrl", ".zip"}

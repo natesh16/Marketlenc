@@ -107,15 +107,8 @@ def _redact(message: str) -> str:
     return message[:200]
 
 
-def ask_agent(agent_name: str, instructions: str, evidence: dict) -> dict:
-    prompt = f"""You are the {agent_name} in an Indian equity research system.
-Use ONLY the supplied evidence. Never invent missing values, company facts, prices, forecasts or citations.
-Distinguish reported facts, calculations, interpretation and unknowns.
-Do not issue a direct buy/sell instruction. Highlight uncertainty and data gaps.
-Return valid JSON only, with keys: summary (string), positives (array of strings), concerns (array of strings), risks (array of objects or strings), missing_data (array of strings), confidence (low/medium/high), evidence_used (array of strings). Include explicit source/period for factual claims. If the evidence is insufficient, say so. Never output markdown fences.
-Instructions: {instructions}
-Evidence JSON: {bounded_evidence_json(evidence)}
-"""
+def _run_prompt(prompt: str) -> tuple[dict, dict]:
+    """Execute a JSON-returning prompt across Gemini (primary) and Groq (fallback)."""
     primary = (os.getenv("AI_PRIMARY_PROVIDER", "gemini") or "gemini").strip().lower()
     if primary not in ("gemini", "groq"):
         primary = "gemini"
@@ -136,14 +129,15 @@ Evidence JSON: {bounded_evidence_json(evidence)}
         for attempt in range(1, _RETRY_ATTEMPTS + 1):
             try:
                 text = _call(provider, prompt)
-                result = _normalize(_extract_json(text))
+                parsed = _extract_json(text)
                 _, model = _client(provider)
-                return result | {
+                meta = {
                     "provider": provider,
                     "model": model,
                     "attempted_providers": attempted,
                     "latency_ms": round((time.perf_counter() - started) * 1000, 2),
                 }
+                return parsed, meta
             except Exception as exc:  # noqa: BLE001 - provider isolation
                 msg = str(exc)
                 errors.append(f"{provider} attempt {attempt}: {_redact(msg)}")
@@ -157,18 +151,48 @@ Evidence JSON: {bounded_evidence_json(evidence)}
                 if attempt < _RETRY_ATTEMPTS:
                     time.sleep(0.6 * attempt)
 
+    return {}, {
+        "provider": "none",
+        "model": None,
+        "attempted_providers": attempted,
+        "errors": errors,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+    }
+
+
+def ask_json(prompt: str) -> tuple[dict | None, dict]:
+    """Run a custom strict-JSON prompt using the configured AI providers."""
+    parsed, meta = _run_prompt(prompt)
+    if meta.get("provider") in (None, "none"):
+        return None, meta
+    return parsed, meta
+
+
+def ask_agent(agent_name: str, instructions: str, evidence: dict) -> dict:
+    prompt = f"""You are the {agent_name} in an Indian equity research system.
+Use ONLY the supplied evidence. Never invent missing values, company facts, prices, forecasts or citations.
+Distinguish reported facts, calculations, interpretation and unknowns.
+Do not issue a direct buy/sell instruction. Highlight uncertainty and data gaps.
+Return valid JSON only, with keys: summary (string), positives (array of strings), concerns (array of strings), risks (array of objects or strings), missing_data (array of strings), confidence (low/medium/high), evidence_used (array of strings). Include explicit source/period for factual claims. If the evidence is insufficient, say so. Never output markdown fences.
+Instructions: {instructions}
+Evidence JSON: {bounded_evidence_json(evidence)}
+"""
+    parsed, meta = _run_prompt(prompt)
+    if meta.get("provider") not in (None, "none"):
+        return _normalize(parsed) | meta
+
     missing = [name for name, provider in (("GEMINI_API_KEY", "gemini"), ("GROQ_API_KEY", "groq"))
                if not _configured(provider)]
     return {
         "summary": "AI analysis unavailable; deterministic market data is still shown.",
         "positives": [],
-        "concerns": errors,
+        "concerns": meta.get("errors", []),
         "risks": [],
         "missing_data": (["Configure at least one AI provider key: " + ", ".join(missing)] if missing else
                          ["Both configured AI providers failed; inspect server logs and provider quotas."]),
         "confidence": "low",
         "evidence_used": [],
         "provider": "none",
-        "attempted_providers": attempted,
-        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        "attempted_providers": meta.get("attempted_providers", []),
+        "latency_ms": meta.get("latency_ms", 0.0),
     }
