@@ -157,7 +157,8 @@ export default function ResearchView({ result }: { result: ResearchResult }) {
             </div>
             <StatGrid
               items={[
-                { label: 'Promoter %', value: percent(shareholding.promoters_pct) },
+                { label: 'Promoter / Insider %', value: percent(shareholding.promoters_pct) },
+                { label: 'Institutions %', value: percent(shareholding.institutions_pct) },
                 { label: 'DII %', value: percent(shareholding.dii_pct), hint: ppChange(changes?.dii_pct) },
                 { label: 'FII / FPI %', value: percent(shareholding.fii_pct), hint: ppChange(changes?.fii_pct) },
                 { label: 'Mutual funds %', value: percent(shareholding.mutual_funds_pct) },

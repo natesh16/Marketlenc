@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+import pandas as pd
 from agents.research_utils import fundamentals_snapshot, technical_snapshot, deterministic_risk_flags, news_snapshot
 from providers.fundamental_engine import compute_fundamental_analysis
+from providers.market_data import get_holders
 
 
 def sample_pack():
@@ -55,3 +58,42 @@ def test_fundamental_engine_computes_ratios_scorecard_and_risks():
     assert analysis["scorecard"]["total_score"] > 0
     assert analysis["scorecard"]["data_completeness_pct"] > 0
     assert any(r["id"] == "cash_conversion" for r in analysis["risks"])
+
+
+def test_get_holders_scales_yahoo_fractions_and_derives_public_pct():
+    mh = pd.DataFrame(
+        {"Value": [0.26968, 0.55402, 191.0]},
+        index=["insidersPercentHeld", "institutionsPercentHeld", "institutionsCount"],
+    )
+    fake_ticker = SimpleNamespace(
+        get_info=lambda: {"heldPercentInsiders": 0.26968, "heldPercentInstitutions": 0.55402},
+        major_holders=mh,
+        institutional_holders=None,
+        mutualfund_holders=None,
+    )
+    holders = get_holders(fake_ticker)
+    assert holders["promoters_pct"] == 26.97
+    assert holders["institutions_pct"] == 55.4
+    assert holders["public_pct"] == 17.63
+    assert holders["institutions_count"] == 191
+
+
+def test_fundamental_engine_exposes_institutions_and_public_shareholding():
+    pack = sample_pack()
+    pack["shareholding"] = {
+        "promoters_pct": 26.97,
+        "insiders_pct": 26.97,
+        "institutions_pct": 55.4,
+        "public_pct": 17.63,
+        "institutions_count": 191,
+        "source": "Yahoo Finance holder endpoints",
+    }
+    analysis = compute_fundamental_analysis(pack)
+    sh = analysis["shareholding"]
+    assert sh["promoters_pct"] == 26.97
+    assert sh["institutions_pct"] == 55.4
+    assert sh["public_pct"] == 17.63
+    assert sh["institutions_count"] == 191
+    sh_cat = next(c for c in analysis["scorecard"]["categories"] if c["category"] == "Shareholding Trends")
+    assert sh_cat["available"] is True
+    assert sh_cat["score"] == 8

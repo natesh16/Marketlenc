@@ -56,16 +56,28 @@ def value_at(df, names, date):
                 pass
     return None
 
+def _yahoo_pct(value):
+    n = num(value)
+    if n is None:
+        return None
+    if 0 <= n <= 1.0:
+        return round(n * 100.0, 2)
+    if 0 <= n <= 100.0:
+        return round(n, 2)
+    return None
+
+
 def get_holders(t):
     result = {"promoters_pct": None, "insiders_pct": None, "institutions_pct": None,
               "mutual_funds_pct": None, "dii_pct": None, "fii_pct": None,
+              "public_pct": None, "institutions_count": None,
               "major_holders": [], "institutional_holders": [], "mutual_fund_holders": [],
               "history": [], "source": "Yahoo Finance holder endpoints (availability varies)"}
     try:
         info = t.get_info() or {}
-        result["promoters_pct"] = num(info.get("heldPercentInsiders"))
-        result["insiders_pct"] = num(info.get("heldPercentInsiders"))
-        result["institutions_pct"] = num(info.get("heldPercentInstitutions"))
+        result["promoters_pct"] = _yahoo_pct(info.get("heldPercentInsiders"))
+        result["insiders_pct"] = result["promoters_pct"]
+        result["institutions_pct"] = _yahoo_pct(info.get("heldPercentInstitutions"))
     except Exception:
         info = {}
     for key, attr in [("major_holders", "major_holders"), ("institutional_holders", "institutional_holders"),
@@ -73,9 +85,29 @@ def get_holders(t):
         try:
             df = getattr(t, attr)
             if df is not None and not df.empty:
-                result[key] = df.head(15).where(pd.notnull(df), None).to_dict(orient="records")
+                if key == "major_holders":
+                    try:
+                        val_col = df["Value"] if "Value" in df.columns else df.iloc[:, 0]
+                        if result["promoters_pct"] is None and "insidersPercentHeld" in val_col.index:
+                            result["promoters_pct"] = _yahoo_pct(val_col.loc["insidersPercentHeld"])
+                            result["insiders_pct"] = result["promoters_pct"]
+                        if result["institutions_pct"] is None and "institutionsPercentHeld" in val_col.index:
+                            result["institutions_pct"] = _yahoo_pct(val_col.loc["institutionsPercentHeld"])
+                        if "institutionsCount" in val_col.index:
+                            cnt = num(val_col.loc["institutionsCount"])
+                            if cnt is not None:
+                                result["institutions_count"] = int(cnt)
+                    except Exception:
+                        pass
+                    result[key] = df.reset_index().where(pd.notnull(df.reset_index()), None).to_dict(orient="records")
+                else:
+                    result[key] = df.head(15).where(pd.notnull(df), None).to_dict(orient="records")
         except Exception:
             pass
+    if result["promoters_pct"] is not None and result["institutions_pct"] is not None:
+        total = result["promoters_pct"] + result["institutions_pct"]
+        if total <= 100.5:
+            result["public_pct"] = round(max(0.0, 100.0 - total), 2)
     # Yahoo's public holder endpoint does not consistently expose Indian DII/FII or promoter splits.
     # Never derive DII/FII by subtracting unrelated holder categories.
     return result

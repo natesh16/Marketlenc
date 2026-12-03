@@ -188,17 +188,32 @@ def compute_fundamental_analysis(pack: dict) -> dict:
     prom = _num(sh.get("promoters_pct"))
     fii = _num(sh.get("fii_pct"))
     dii = _num(sh.get("dii_pct"))
-    if prom is None and fii is None and dii is None:
+    inst = _num(sh.get("institutions_pct"))
+    if fii is not None or dii is not None:
+        inst_total = (fii or 0.0) + (dii or 0.0)
+    else:
+        inst_total = inst
+
+    if prom is None and inst_total is None:
         categories.append({"category": "Shareholding Trends", "weight": 10, "score": 0, "available": False, "reason": "Shareholding breakdown unavailable."})
     else:
         pts = 0
         if prom is not None:
             pts += 6 if prom >= 45 else 4 if prom >= 25 else 2
-        if (fii or 0) + (dii or 0) >= 15:
-            pts += 4
-        elif (fii or 0) + (dii or 0) > 0:
-            pts += 2
-        categories.append({"category": "Shareholding Trends", "weight": 10, "score": min(10, pts), "available": True, "reason": f"Promoter {prom if prom is not None else '—'}%, FII {fii if fii is not None else '—'}%, DII {dii if dii is not None else '—'}%."})
+        if inst_total is not None:
+            if inst_total >= 15:
+                pts += 4
+            elif inst_total > 0:
+                pts += 2
+        if fii is not None or dii is not None:
+            reason = f"Promoter {prom if prom is not None else '—'}%, FII {fii if fii is not None else '—'}%, DII {dii if dii is not None else '—'}%."
+        else:
+            reason = f"Promoter/Insider {prom if prom is not None else '—'}%, Institutions {inst if inst is not None else '—'}%."
+        categories.append({"category": "Shareholding Trends", "weight": 10, "score": min(10, pts), "available": True, "reason": reason})
+
+    public_pct = _num(sh.get("public_pct"))
+    if public_pct is None and prom is not None and inst_total is not None and (prom + inst_total) <= 100.5:
+        public_pct = max(0.0, 100.0 - prom - inst_total)
 
     # 7. Valuation (10)
     if pe is None:
@@ -280,9 +295,13 @@ def compute_fundamental_analysis(pack: dict) -> dict:
         },
         "shareholding": {
             "promoters_pct": _round(prom),
+            "insiders_pct": _round(_num(sh.get("insiders_pct"))),
+            "institutions_pct": _round(inst),
             "fii_pct": _round(fii),
             "dii_pct": _round(dii),
             "mutual_funds_pct": _round(_num(sh.get("mutual_funds_pct"))),
+            "public_pct": _round(public_pct),
+            "institutions_count": sh.get("institutions_count"),
             "source": sh.get("source"),
         },
         "risks": risks,

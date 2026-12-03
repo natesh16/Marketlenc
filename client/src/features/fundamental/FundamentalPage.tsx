@@ -71,6 +71,71 @@ function fmtNum(val: number | null | undefined, suffix = ''): string {
   return `${Number(val).toFixed(2)}${suffix}`;
 }
 
+export interface ShareholdingSlice {
+  name: string;
+  value: number;
+}
+
+function toPct(val: unknown): number {
+  const n = Number(val ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Build a non-overlapping shareholding pie.
+ *
+ * Two data shapes are supported:
+ *  - Official NSE/BSE split (`fii_pct`/`dii_pct` present): Promoters, FII/FPI,
+ *    DII, Mutual Funds, Public/Others. Mutual Funds is a child category inside
+ *    domestic institutions (DII); it is carved out of DII instead of being added
+ *    on top, so slices never double-count and totals reconcile to ~100%.
+ *  - Provider summary (Yahoo): Promoters/Insiders, Institutions, Public/Others.
+ */
+export function buildShareholdingPie(sh: Record<string, any>): { slices: ShareholdingSlice[]; hasOfficialSplit: boolean } {
+  const promoters = toPct(sh.promoters_pct);
+  const fii = toPct(sh.fii_pct);
+  const dii = toPct(sh.dii_pct);
+  const mutualFunds = toPct(sh.mutual_funds_pct);
+  const providedPublic = toPct(sh.public_pct);
+
+  const hasOfficialSplit = fii > 0 || dii > 0;
+
+  let raw: ShareholdingSlice[];
+  if (hasOfficialSplit) {
+    // DII total already includes mutual funds; carve MF out to avoid double counting.
+    const diiExclMf = Math.max(0, dii - mutualFunds);
+    const usedBeforePublic = promoters + fii + dii; // DII total incl. mutual funds
+    const remainingPublic = Math.max(0, 100 - usedBeforePublic);
+    // Prefer an explicit public figure only when it keeps the total from exceeding 100%.
+    const publicOthers =
+      providedPublic > 0 && usedBeforePublic + providedPublic <= 100.5 ? providedPublic : remainingPublic;
+
+    raw = [
+      { name: 'Promoters', value: promoters },
+      { name: 'FII / FPI', value: fii },
+      { name: 'DII', value: diiExclMf },
+      { name: 'Mutual Funds', value: Math.min(mutualFunds, dii) },
+      { name: 'Public / Others', value: publicOthers },
+    ];
+  } else {
+    raw = [
+      { name: 'Promoters / Insiders', value: promoters },
+      { name: 'Institutions', value: toPct(sh.institutions_pct) },
+      { name: 'Public / Others', value: providedPublic },
+    ];
+  }
+
+  const slices = raw
+    .map((d) => ({ ...d, value: round2(d.value) }))
+    .filter((d) => Number.isFinite(d.value) && d.value > 0);
+
+  return { slices, hasOfficialSplit };
+}
+
 function formatStatementCell(column: string, value: unknown): string {
   if (value == null || value === '') return '—';
   if (column === 'period') return String(value);
@@ -133,13 +198,7 @@ export default function FundamentalPage() {
   const annualPnl = data?.statements?.annual_pnl ?? [];
   const quarters = data?.statements?.quarterly_results ?? [];
   const sh = data?.shareholding ?? {};
-
-  const shareholdingPie = [
-    { name: 'Promoters', value: Number(sh.promoters_pct ?? 0) },
-    { name: 'FII / FPI', value: Number(sh.fii_pct ?? 0) },
-    { name: 'DII', value: Number(sh.dii_pct ?? 0) },
-    { name: 'Mutual Funds', value: Number(sh.mutual_funds_pct ?? 0) },
-  ].filter((d) => Number.isFinite(d.value) && d.value > 0);
+  const { slices: shareholdingPie, hasOfficialSplit } = buildShareholdingPie(sh);
 
   const scoreTone =
     !sc ? 'neutral' : sc.total_score >= 65 ? 'positive' : sc.total_score >= 50 ? 'neutral' : 'negative';
@@ -372,19 +431,47 @@ export default function FundamentalPage() {
               {shareholdingPie.length === 0 ? (
                 <p className="muted">Shareholding breakdown unavailable for this ticker.</p>
               ) : (
-                <div style={{ width: '100%', height: 270 }}>
-                  <ResponsiveContainer>
-                    <PieChart>
-                      <Pie data={shareholdingPie} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={88} label>
-                        {shareholdingPie.map((entry, idx) => (
-                          <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
+                <>
+                  <div style={{ width: '100%', height: 270 }}>
+                    <ResponsiveContainer>
+                      <PieChart>
+                        <Pie
+                          data={shareholdingPie}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={84}
+                          isAnimationActive={false}
+                          label={({ name, value }) => `${name} (${Number(value).toFixed(1)}%)`}
+                        >
+                          {shareholdingPie.map((entry, idx) => (
+                            <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(val: unknown) => [`${Number(val).toFixed(2)}%`, 'Share']} />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="toast-details" style={{ marginTop: 10 }}>
+                    {shareholdingPie.map((item) => (
+                      <span key={item.name} className="toast-detail">
+                        <span className="toast-detail-label">{item.name}:</span> {item.value.toFixed(2)}%
+                      </span>
+                    ))}
+                    {sh.institutions_count != null && (
+                      <span className="toast-detail">
+                        <span className="toast-detail-label">Institutions:</span> {sh.institutions_count}
+                      </span>
+                    )}
+                  </div>
+                  {!hasOfficialSplit && (
+                    <p className="muted small" style={{ marginTop: 8 }}>
+                      Detailed FII/DII split is not provided by Yahoo Finance; summary reflects Insiders, Institutions, and derived Public/Other holding.
+                    </p>
+                  )}
+                </>
               )}
             </section>
           </div>
