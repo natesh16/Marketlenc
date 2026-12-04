@@ -879,3 +879,29 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--brand
   border: 1px solid var(--border);
   background: #ffffff;
 }
+.news-translate-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.news-ta-sub {
+  margin: 4px 0 2px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.news-ta-cue {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.news-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}

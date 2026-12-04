@@ -181,6 +181,25 @@ export async function fetchIndiaNewsSections(options: { section?: string; limit?
   return request<IndiaNewsPayload>(`/internal/news/india/sections${qs ? `?${qs}` : ''}`, {}, 25_000);
 }
 
+export interface TranslateNewsPayload {
+  source: string;
+  target: string;
+  translations: Record<string, string>;
+  provider: string;
+}
+
+export async function translateNewsTexts(body: { texts: string[]; source?: string; target?: string }) {
+  return request<TranslateNewsPayload>(
+    '/internal/news/translate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    25_000,
+  );
+}
+
 export async function fetchFundamentalAnalysis(symbol: string, refresh = false) {
   const query = refresh ? '?refresh=true' : '';
   return request<Record<string, any>>(

@@ -2,13 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { asyncHandler, AppError } from '../../middleware/errors.js';
-import { validateQuery } from '../../middleware/validate.js';
+import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { logger } from '../../utils/logger.js';
 import { tryNormalizeSymbol, normalizeSymbol } from '../../utils/symbols.js';
 import { getCandles, getMarketStatus, getQuote, getQuotes } from '../market/quoteService.js';
 import { istNow, quoteTtlMs } from '../market/marketClock.js';
 import { fetchIndiaNewsFallback } from './indiaNewsFallback.js';
-import { fetchIndiaNewsSections, fetchIndiaOverview, searchStocks, type IndiaOverviewPayload } from '../pythonClient.js';
+import { fetchIndiaNewsSections, fetchIndiaOverview, searchStocks, translateNewsTexts, type IndiaOverviewPayload } from '../pythonClient.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
@@ -16,6 +16,8 @@ const searchCache = new Map<string, { at: number; data: unknown }>();
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
 const indiaNewsCache = new Map<string, { at: number; data: unknown }>();
 const INDIA_NEWS_CACHE_TTL_MS = 5 * 60 * 1000;
+const translateCache = new Map<string, { at: number; text: string }>();
+const TRANSLATE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 let indiaOverviewCache: { at: number; data: IndiaOverviewPayload } | null = null;
 let inFlightIndiaOverview: Promise<IndiaOverviewPayload> | null = null;
 
@@ -85,6 +87,100 @@ router.get(
     }
     indiaNewsCache.set(key, { at: now, data });
     res.json(data);
+  }),
+);
+
+async function translateViaGtxFallback(texts: string[], source: string, target: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  await Promise.all(
+    texts.map(async (text) => {
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(source)}&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(text)}`;
+        const resp = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
+        if (!resp.ok) return;
+        const json = (await resp.json()) as unknown;
+        if (Array.isArray(json) && Array.isArray(json[0])) {
+          const joined = (json[0] as unknown[])
+            .map((part) => (Array.isArray(part) && typeof part[0] === 'string' ? part[0] : ''))
+            .join('')
+            .trim();
+          if (joined) out[text] = joined;
+        }
+      } catch {
+        // Ignore per-item fallback errors.
+      }
+    }),
+  );
+  return out;
+}
+
+router.post(
+  '/news/translate',
+  validateBody(
+    z.object({
+      texts: z.array(z.string().min(1).max(600)).min(1).max(80),
+      source: z.enum(['en', 'ta']).optional().default('en'),
+      target: z.enum(['ta', 'en']).optional().default('ta'),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const body = req.body as { texts: string[]; source: 'en' | 'ta'; target: 'ta' | 'en' };
+    const unique = [...new Set(body.texts.map((t) => t.trim()).filter(Boolean))];
+    if (body.source === body.target) {
+      return res.json({
+        source: body.source,
+        target: body.target,
+        translations: Object.fromEntries(unique.map((t) => [t, t])),
+        provider: 'identity',
+      });
+    }
+
+    const now = Date.now();
+    const translations: Record<string, string> = {};
+    const missing: string[] = [];
+    for (const item of unique) {
+      const key = `${body.source}:${body.target}:${item}`;
+      const hit = translateCache.get(key);
+      if (hit && now - hit.at < TRANSLATE_CACHE_TTL_MS) {
+        translations[item] = hit.text;
+      } else {
+        missing.push(item);
+      }
+    }
+
+    let provider = 'server-cache';
+    if (missing.length > 0) {
+      let fresh: Record<string, string> = {};
+      try {
+        const result = await translateNewsTexts({ texts: missing, source: body.source, target: body.target });
+        fresh = result.translations ?? {};
+        provider = result.provider ?? 'python-service';
+      } catch (error) {
+        if (error instanceof AppError && (error.code === 'python_unavailable' || error.code === 'python_timeout')) {
+          logger.warn('news_translate_fallback', { reason: error.code });
+          fresh = await translateViaGtxFallback(missing, body.source, body.target);
+          provider = 'node-gtx-fallback';
+        } else {
+          throw error;
+        }
+      }
+      for (const [orig, translated] of Object.entries(fresh)) {
+        if (!translated) continue;
+        translations[orig] = translated;
+        if (translateCache.size >= 2500) {
+          const oldest = translateCache.keys().next().value;
+          if (oldest !== undefined) translateCache.delete(oldest);
+        }
+        translateCache.set(`${body.source}:${body.target}:${orig}`, { at: Date.now(), text: translated });
+      }
+    }
+
+    res.json({
+      source: body.source,
+      target: body.target,
+      translations,
+      provider,
+    });
   }),
 );
 

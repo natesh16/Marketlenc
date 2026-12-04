@@ -6,12 +6,14 @@ import time
 import threading
 import requests
 from fastapi import APIRouter, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from providers import quotes
 from providers.free_research_sources import fetch_monitoring_news
 from providers.fundamental_engine import analyze_fundamentals
 from providers.india_news import fetch_india_news_sections
 from providers.market_clock import describe as market_describe, market_state
+from providers.translator import translate_texts
 
 router = APIRouter(prefix="/internal", tags=["market-data"])
 
@@ -138,6 +140,26 @@ def india_news_sections(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"India news provider failed: {str(exc)[:200]}") from exc
+
+
+class TranslateNewsBody(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=80)
+    source: str = Field(default="en")
+    target: str = Field(default="ta")
+
+
+@router.post("/news/translate")
+def translate_news(
+    body: TranslateNewsBody,
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return translate_texts(body.texts, source=body.source, target=body.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Translation failed: {str(exc)[:200]}") from exc
 
 
 @router.get("/news/{symbol}")
