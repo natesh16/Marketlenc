@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -17,6 +17,7 @@ import {
 } from 'recharts';
 import DataTable from '../../components/DataTable';
 import Modal from '../../components/Modal';
+import PriceChart from '../../components/PriceChart';
 import StatGrid from '../../components/StatGrid';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useModal } from '../../hooks/useModal';
@@ -332,6 +333,9 @@ export default function FundamentalPage() {
               </p>
             </div>
             <div className="result-actions">
+              <Link className="button secondary" to={`/charts/${encodeURIComponent(data.symbol)}`}>
+                Live Chart
+              </Link>
               <a className="button secondary" href={apiUrl(`/fundamental/${data.symbol}/export?format=csv`)}>
                 Export CSV
               </a>
@@ -362,6 +366,15 @@ export default function FundamentalPage() {
               { label: 'Debt / Equity', value: fmtNum(ratios.financial_health.debt_to_equity) },
               { label: 'Free Cash Flow', value: money(ratios.cash_flow.free_cash_flow, company.currency ?? 'INR') },
             ]}
+          />
+
+          <PriceChart
+            key={data.symbol}
+            symbol={data.symbol}
+            title={`${data.symbol} Price Action (Candlesticks)`}
+            height={320}
+            defaultRange="6mo"
+            defaultInterval="1d"
           />
 
           <div className="two-col">

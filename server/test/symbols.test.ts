@@ -18,9 +18,11 @@ describe('symbol normalisation', () => {
     expect(tryNormalizeSymbol('TCS')).toBe('TCS');
   });
 
-  it('adds the NSE suffix exactly once', () => {
+  it('adds the NSE suffix exactly once and preserves index symbols', () => {
     expect(providerSymbol('TCS')).toBe('TCS.NS');
     expect(providerSymbol('TCS.NS')).toBe('TCS.NS');
     expect(providerSymbol('TCS.BO')).toBe('TCS.BO');
+    expect(normalizeSymbol('^nsei')).toBe('^NSEI');
+    expect(providerSymbol('^NSEI')).toBe('^NSEI');
   });
 });

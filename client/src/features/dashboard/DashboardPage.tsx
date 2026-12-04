@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DayRange from '../../components/DayRange';
+import PriceChart from '../../components/PriceChart';
 import StatGrid from '../../components/StatGrid';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
@@ -22,6 +23,8 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [chartSymbol, setChartSymbol] = useState<string>('^NSEI');
+  const chartPickedRef = useRef(false);
   const { status } = useMarketStatus();
   const { quotes, connected, mode, error: liveError, lastAt, refreshNow: refreshQuotes } = useLiveQuotes(
     items.map((item) => item.symbol),
@@ -100,6 +103,27 @@ export default function DashboardPage() {
 
   const unread = unreadCount;
   const liveSymbols = items.filter((item) => quotes[item.symbol] && !quotes[item.symbol].error).length;
+
+  useEffect(() => {
+    if (items.length > 0 && !chartPickedRef.current) {
+      setChartSymbol(items[0].symbol);
+      chartPickedRef.current = true;
+    } else if (
+      chartSymbol !== '^NSEI' &&
+      chartSymbol !== '^BSESN' &&
+      items.length > 0 &&
+      !items.some((i) => i.symbol === chartSymbol)
+    ) {
+      setChartSymbol(items[0].symbol);
+    } else if (items.length === 0 && chartSymbol !== '^NSEI' && chartSymbol !== '^BSESN') {
+      setChartSymbol('^NSEI');
+    }
+  }, [items, chartSymbol]);
+
+  function selectChartSymbol(sym: string) {
+    chartPickedRef.current = true;
+    setChartSymbol(sym);
+  }
 
   return (
     <div className="stack">
@@ -260,6 +284,13 @@ export default function DashboardPage() {
                         </button>
                       </td>
                       <td className="row-actions">
+                        <button
+                          type="button"
+                          className={`secondary small ${chartSymbol === item.symbol ? 'btn-live-active' : ''}`}
+                          onClick={() => selectChartSymbol(item.symbol)}
+                        >
+                          Chart
+                        </button>
                         <Link className="button secondary small" to={`/in-play/${item.symbol}`}>In Play</Link>
                         <Link className="button secondary small" to={`/fundamental/${item.symbol}`}>Fundamentals</Link>
                         <Link className="button small" to={`/research/${item.symbol}`}>Analyze</Link>
@@ -273,6 +304,55 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+
+      <div className="stack">
+        <div className="section-head" style={{ paddingInline: 2 }}>
+          <div className="chart-shortcuts">
+            <span className="muted small">Live Market Graph:</span>
+            <button
+              type="button"
+              className={`chip ${chartSymbol === '^NSEI' ? 'active' : ''}`}
+              onClick={() => selectChartSymbol('^NSEI')}
+            >
+              NIFTY 50
+            </button>
+            <button
+              type="button"
+              className={`chip ${chartSymbol === '^BSESN' ? 'active' : ''}`}
+              onClick={() => selectChartSymbol('^BSESN')}
+            >
+              SENSEX
+            </button>
+            {items.map((item) => (
+              <button
+                key={`dash-chart-${item.symbol}`}
+                type="button"
+                className={`chip ${chartSymbol === item.symbol ? 'active' : ''}`}
+                onClick={() => selectChartSymbol(item.symbol)}
+              >
+                {item.symbol}
+              </button>
+            ))}
+          </div>
+          <Link className="text-link" to={`/charts/${encodeURIComponent(chartSymbol)}`}>
+            Open full trading desk →
+          </Link>
+        </div>
+        <PriceChart
+          key={chartSymbol}
+          symbol={chartSymbol}
+          title={chartSymbol === '^NSEI' ? 'NIFTY 50 Live Candlestick Chart' : chartSymbol === '^BSESN' ? 'SENSEX Live Candlestick Chart' : `${chartSymbol} Live Candlestick Chart`}
+          height={360}
+          defaultRange="1d"
+          defaultInterval="5m"
+          externalQuote={quotes[chartSymbol] ?? null}
+          referenceLines={
+            quotes[chartSymbol]?.previous_close != null
+              ? [{ label: `Prev Close ${money(quotes[chartSymbol].previous_close)}`, price: Number(quotes[chartSymbol].previous_close), color: '#64748b' }]
+              : []
+          }
+        />
+      </div>
 
       <div className="two-col">
         <section className="card">

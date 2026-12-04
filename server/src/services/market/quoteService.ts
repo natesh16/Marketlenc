@@ -213,25 +213,33 @@ export async function getQuote(symbol: string): Promise<LiveQuote> {
   return quote;
 }
 
-export async function getCandles(symbol: string, interval: string, range: string) {
+export async function getCandles(
+  symbol: string,
+  interval: string,
+  range: string,
+  options: { force?: boolean } = {},
+) {
   const base = normalizeSymbol(symbol);
   const allowedIntervals = new Set(['1m', '5m', '15m', '30m', '1h', '1d']);
   const allowedRanges = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y']);
   const safeInterval = allowedIntervals.has(interval) ? interval : '5m';
-  const safeRange = allowedRanges.has(range) ? range : '1d';
+  let safeRange = allowedRanges.has(range) ? range : '1d';
+  if (safeInterval === '1m' && safeRange !== '1d' && safeRange !== '5d') {
+    safeRange = '1d';
+  }
   const key = `${base}:${safeInterval}:${safeRange}`;
   const now = Date.now();
   const cached = candleCache.get(key);
-  if (cached && now - cached.at < cached.ttlMs) {
-    return cached.data;
+  if (!options.force && cached && now - cached.at < cached.ttlMs) {
+    return { ...cached.data, cache: 'memory' };
   }
 
-  let pending = inFlightCandles.get(key);
+  let pending = options.force ? undefined : inFlightCandles.get(key);
   if (!pending) {
-    const ttlMs = safeInterval === '1h' || safeInterval === '1d' ? 120_000 : 30_000;
+    const ttlMs = safeInterval === '1m' ? 15_000 : safeInterval === '1h' || safeInterval === '1d' ? 120_000 : 30_000;
     pending = fetchCandles(providerSymbol(base), safeInterval, safeRange)
       .then((payload) => {
-        const result = { ...payload, symbol: base, interval: safeInterval, range: safeRange };
+        const result = { ...payload, symbol: base, interval: safeInterval, range: safeRange, cache: 'miss' };
         if (candleCache.size >= 200) {
           const oldestKey = candleCache.keys().next().value;
           if (oldestKey) candleCache.delete(oldestKey);
@@ -242,7 +250,7 @@ export async function getCandles(symbol: string, interval: string, range: string
       .finally(() => {
         inFlightCandles.delete(key);
       });
-    inFlightCandles.set(key, pending);
+    if (!options.force) inFlightCandles.set(key, pending);
   }
   return pending;
 }

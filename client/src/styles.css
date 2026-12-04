@@ -743,3 +743,131 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--brand
   font-size: 12px;
 }
 .inplay-macro-chip span { font-size: 10px; font-weight: 700; color: var(--muted); }
+
+/* Live Candlestick Chart & Trading Desk */
+.chart-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.chart-title-block { min-width: 0; }
+.chart-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chart-title-row h3 { margin: 0; }
+.chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chart-action-btns { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.btn-live-active {
+  border-color: #a7f3d0;
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+.chart-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.chart-overlays { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.overlay-chip {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.overlay-chip.on {
+  background: #eff6ff;
+  color: var(--brand-dark);
+  border-color: #bfdbfe;
+}
+.overlay-chip.vwap.on { background: #eff6ff; color: #2563eb; border-color: #93c5fd; }
+.overlay-chip.ema9.on { background: #f5f3ff; color: #7c3aed; border-color: #ddd6fe; }
+.overlay-chip.sma20.on { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.overlay-chip.ema50.on { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+.chart-zoom-controls { display: inline-flex; align-items: center; gap: 4px; }
+.ohlc-hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.ohlc-time { font-weight: 600; color: var(--ink); }
+.hud-vwap { color: #2563eb; font-weight: 600; }
+.hud-ema9 { color: #7c3aed; font-weight: 600; }
+.hud-sma20 { color: #b45309; font-weight: 600; }
+.hud-ema50 { color: #0e7490; font-weight: 600; }
+.candle-svg-host {
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+  touch-action: pan-y;
+}
+.candle-svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+.candle-svg:active { cursor: grabbing; }
+.chart-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.chip.active {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+.planner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.planner-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.planner-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.planner-metric {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.planner-metric small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.planner-metric strong { font-size: 15px; font-variant-numeric: tabular-nums; }

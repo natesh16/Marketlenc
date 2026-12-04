@@ -129,17 +129,18 @@ export default function IndiaTickerBar() {
                   {content}
                 </Link>
               ) : (
-                <div
+                <Link
                   key={item.ticker}
+                  to={`/charts/${encodeURIComponent(item.ticker)}`}
                   className={`ticker-card ${item.kind}${item.is_stale ? ' stale' : ''}`}
                   title={
                     item.day_low != null && item.day_high != null
-                      ? `${item.symbol} Day Range: ${number(item.day_low, 2)} – ${number(item.day_high, 2)}`
-                      : item.symbol
+                      ? `${item.symbol} Day Range: ${number(item.day_low, 2)} – ${number(item.day_high, 2)} — open live candlestick chart`
+                      : `${item.symbol} — open live candlestick chart`
                   }
                 >
                   {content}
-                </div>
+                </Link>
               );
             })}
           </div>

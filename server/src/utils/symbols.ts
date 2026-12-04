@@ -1,6 +1,6 @@
-const SYMBOL_PATTERN = /^[A-Z0-9&._-]{1,24}$/;
+const SYMBOL_PATTERN = /^\^?[A-Z0-9][A-Z0-9&._-]{0,23}$/;
 
-/** Normalize user input to an exchange-agnostic base ticker (e.g. "tcs.ns" -> "TCS"). */
+/** Normalize user input to an exchange-agnostic base ticker (e.g. "tcs.ns" -> "TCS", "^nsei" -> "^NSEI"). */
 export function normalizeSymbol(input: unknown): string {
   const raw = String(input ?? '').trim().toUpperCase();
   const base = raw.replace(/\.(NS|BO)$/i, '');
@@ -10,10 +10,13 @@ export function normalizeSymbol(input: unknown): string {
   return base;
 }
 
-/** Provider-specific symbol. The Yahoo adapter expects an exchange suffix. */
+/** Provider-specific symbol. Indices (^) stay as-is; equities default to .NS. */
 export function providerSymbol(base: string): string {
   const symbol = String(base).toUpperCase();
-  return symbol.endsWith('.NS') || symbol.endsWith('.BO') ? symbol : `${symbol}.NS`;
+  if (symbol.startsWith('^') || symbol.endsWith('.NS') || symbol.endsWith('.BO')) {
+    return symbol;
+  }
+  return `${symbol}.NS`;
 }
 
 export function tryNormalizeSymbol(input: unknown): string | null {

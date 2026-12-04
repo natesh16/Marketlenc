@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import PriceChart, { type PriceReferenceLine } from '../../components/PriceChart';
 import StatGrid from '../../components/StatGrid';
 import StockSearchInput from '../../components/StockSearchInput';
 import { api } from '../../lib/api';
@@ -143,6 +144,24 @@ export default function InPlayPage() {
   const verdict = result?.verdict;
   const metrics = result?.metrics;
   const rvolText = metrics?.rvol != null ? `${metrics.rvol.toFixed(2)}x` : '—';
+
+  const chartReferenceLines = useMemo<PriceReferenceLine[]>(() => {
+    if (!metrics) return [];
+    const lines: PriceReferenceLine[] = [];
+    if (metrics.previous_close != null) {
+      lines.push({ label: `Prev Close ${money(metrics.previous_close)}`, price: metrics.previous_close, color: '#64748b' });
+    }
+    if (metrics.opening_range_high != null) {
+      lines.push({ label: `ORB High ${money(metrics.opening_range_high)}`, price: metrics.opening_range_high, color: '#059669' });
+    }
+    if (metrics.opening_range_low != null) {
+      lines.push({ label: `ORB Low ${money(metrics.opening_range_low)}`, price: metrics.opening_range_low, color: '#dc2626' });
+    }
+    if (metrics.vwap != null) {
+      lines.push({ label: `VWAP ${money(metrics.vwap)}`, price: metrics.vwap, color: '#2563eb' });
+    }
+    return lines;
+  }, [metrics]);
 
   return (
     <div className="stack">
@@ -351,6 +370,9 @@ export default function InPlayPage() {
               </p>
             </div>
             <div className="result-actions">
+              <Link className="button secondary" to={`/charts/${encodeURIComponent(verdict.ticker)}`}>
+                Full Candlestick Desk
+              </Link>
               <button type="button" className="secondary" onClick={() => void copyStrictJson()}>
                 {copied ? 'Copied JSON' : 'Copy strict JSON'}
               </button>
@@ -402,6 +424,16 @@ export default function InPlayPage() {
                 value: metrics.rsi14 != null ? metrics.rsi14.toFixed(1) : '—',
               },
             ]}
+          />
+
+          <PriceChart
+            key={verdict.ticker}
+            symbol={verdict.ticker}
+            title={`${verdict.ticker} Intraday Candles & Key Levels`}
+            height={360}
+            defaultRange="1d"
+            defaultInterval="5m"
+            referenceLines={chartReferenceLines}
           />
 
           <div className="inplay-grid">

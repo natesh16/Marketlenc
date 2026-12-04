@@ -186,7 +186,8 @@ router.get(
   asyncHandler(async (req, res) => {
     const interval = typeof req.query.interval === 'string' ? req.query.interval : '5m';
     const range = typeof req.query.range === 'string' ? req.query.range : '1d';
-    res.json(await getCandles(req.params.symbol, interval, range));
+    const force = req.query.force === 'true' || req.query.refresh === 'true';
+    res.json(await getCandles(req.params.symbol, interval, range, { force }));
   }),
 );
 
