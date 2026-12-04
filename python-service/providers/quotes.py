@@ -291,20 +291,27 @@ def get_candles(symbol: str, interval: str = "5m", range_: str = "1d") -> dict:
     range_ = range_ if range_ in _ALLOWED_RANGES else "1d"
     if interval == "1m" and range_ not in ("1d", "5d"):
         range_ = "1d"
-    history = yf.Ticker(ticker).history(period=range_, interval=interval, auto_adjust=False)
+    history = yf.Ticker(ticker).history(period=range_, interval=interval, auto_adjust=False, prepost=False)
     if history is None or history.empty:
         raise ValueError(f"No {interval} candles returned for {ticker}")
     candles = []
     for stamp, row in history.iterrows():
         try:
+            o = _round(row.get("Open"))
+            h = _round(row.get("High"))
+            l = _round(row.get("Low"))
+            c = _round(row.get("Close"))
+            if o is None or h is None or l is None or c is None or min(o, h, l, c) <= 0:
+                continue
             candles.append({
                 "t": stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp),
-                "o": _round(row.get("Open")), "h": _round(row.get("High")),
-                "l": _round(row.get("Low")), "c": _round(row.get("Close")),
+                "o": o, "h": h, "l": l, "c": c,
                 "v": int(row["Volume"]) if pd.notna(row.get("Volume")) else None,
             })
         except Exception:
             continue
+    if not candles:
+        raise ValueError(f"No valid {interval} OHLC candles returned for {ticker}")
     return {
         "symbol": ticker, "interval": interval, "range": range_, "candles": candles,
         "count": len(candles), "market_state": market_state(),

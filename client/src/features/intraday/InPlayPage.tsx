@@ -430,9 +430,10 @@ export default function InPlayPage() {
             key={verdict.ticker}
             symbol={verdict.ticker}
             title={`${verdict.ticker} Intraday Candles & Key Levels`}
-            height={360}
+            height={380}
             defaultRange="1d"
             defaultInterval="5m"
+            defaultEngine="ohlcv"
             referenceLines={chartReferenceLines}
           />
 

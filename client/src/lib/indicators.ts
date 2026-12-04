@@ -64,57 +64,19 @@ export function computeIntradayVwap(candles: OhlcvCandle[]): Array<number | null
   return out;
 }
 
-function intervalToMs(interval: string): number {
-  switch (interval) {
-    case '1m':
-      return 60_000;
-    case '5m':
-      return 5 * 60_000;
-    case '15m':
-      return 15 * 60_000;
-    case '30m':
-      return 30 * 60_000;
-    case '1h':
-      return 60 * 60_000;
-    default:
-      return 24 * 60 * 60_000;
-  }
-}
-
-/** Merge a live quote tick into the latest candle (or open a new bucket if rolled over). */
+/**
+ * Merge a live quote tick into the latest candle without fabricating future
+ * timestamps from local wall-clock time when the underlying feed is delayed.
+ */
 export function mergeLiveQuoteIntoCandles(
   candles: OhlcvCandle[],
   quote: Quote | null | undefined,
-  interval: string,
 ): OhlcvCandle[] {
   if (!candles.length || !quote || quote.error) return candles;
   const price = Number(quote.price);
   if (!Number.isFinite(price) || price <= 0) return candles;
 
   const last = candles[candles.length - 1];
-  const lastMs = Date.parse(last.t);
-  const quoteMs = quote.as_of ? Date.parse(quote.as_of) : NaN;
-  const stepMs = intervalToMs(interval);
-
-  if (
-    interval !== '1d' &&
-    Number.isFinite(lastMs) &&
-    Number.isFinite(quoteMs) &&
-    quoteMs >= lastMs + stepMs &&
-    quoteMs - lastMs < 6 * 60 * 60_000
-  ) {
-    const bucketMs = Math.floor(quoteMs / stepMs) * stepMs;
-    const nextBar: OhlcvCandle = {
-      t: new Date(bucketMs).toISOString(),
-      o: last.c,
-      h: Math.max(last.c, price),
-      l: Math.min(last.c, price),
-      c: price,
-      v: null,
-    };
-    return [...candles, nextBar];
-  }
-
   const updated: OhlcvCandle = {
     ...last,
     h: Math.max(last.h, price),

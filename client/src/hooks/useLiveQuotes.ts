@@ -11,6 +11,8 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
   const [lastAt, setLastAt] = useState<string | null>(null);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
   const backoffRef = useRef(10_000);
+  const connectedRef = useRef(false);
+  const rateLimitedUntilRef = useRef<number | null>(null);
 
   const applyQuotes = useCallback((list: Quote[], fetchedAt?: string) => {
     setQuotes((previous) => {
@@ -30,12 +32,15 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
         );
         applyQuotes(payload.quotes ?? [], payload.fetchedAt);
         backoffRef.current = 10_000;
+        rateLimitedUntilRef.current = null;
         setRateLimitedUntil(null);
         setError('');
       } catch (err) {
         if (err instanceof ApiError && err.status === 429) {
           const waitMs = Math.max(10_000, err.retryAfterMs ?? 30_000);
-          setRateLimitedUntil(Date.now() + waitMs);
+          const until = Date.now() + waitMs;
+          rateLimitedUntilRef.current = until;
+          setRateLimitedUntil(until);
           setError(`Rate limited — resuming in ${Math.ceil(waitMs / 1000)}s`);
         } else {
           backoffRef.current = Math.min(60_000, backoffRef.current * 2);
@@ -48,6 +53,7 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
 
   useEffect(() => {
     if (!key || !enabled) {
+      connectedRef.current = false;
       setConnected(false);
       setMode('idle');
       return;
@@ -60,19 +66,21 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
 
     const scheduleFallbackPoll = () => {
       if (disposed || pollTimer !== null) return;
-      const delay = rateLimitedUntil && Date.now() < rateLimitedUntil
-        ? rateLimitedUntil - Date.now()
+      const limitedUntil = rateLimitedUntilRef.current;
+      const delay = limitedUntil && Date.now() < limitedUntil
+        ? limitedUntil - Date.now()
         : backoffRef.current;
       pollTimer = window.setTimeout(async () => {
         pollTimer = null;
         if (disposed) return;
         if (!document.hidden) await pollOnce(false);
-        if (!disposed && !connected) scheduleFallbackPoll();
+        if (!disposed && !connectedRef.current) scheduleFallbackPoll();
       }, delay);
     };
 
     source.onopen = () => {
       if (disposed) return;
+      connectedRef.current = true;
       setConnected(true);
       setMode('sse');
       setError('');
@@ -85,6 +93,7 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
 
     source.onerror = () => {
       if (disposed) return;
+      connectedRef.current = false;
       setConnected(false);
       setMode('polling');
       setError('Live stream interrupted — polling fallback active');
@@ -103,10 +112,11 @@ export function useLiveQuotes(symbols: string[], enabled = true, intervalMs?: nu
     source.addEventListener('quotes', onQuotes as EventListener);
     return () => {
       disposed = true;
+      connectedRef.current = false;
       if (pollTimer !== null) clearTimeout(pollTimer);
       source.close();
     };
-  }, [key, enabled, intervalMs, applyQuotes, pollOnce, rateLimitedUntil, connected]);
+  }, [key, enabled, intervalMs, applyQuotes, pollOnce]);
 
   return {
     quotes,

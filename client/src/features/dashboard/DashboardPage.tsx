@@ -342,10 +342,12 @@ export default function DashboardPage() {
           key={chartSymbol}
           symbol={chartSymbol}
           title={chartSymbol === '^NSEI' ? 'NIFTY 50 Live Candlestick Chart' : chartSymbol === '^BSESN' ? 'SENSEX Live Candlestick Chart' : `${chartSymbol} Live Candlestick Chart`}
-          height={360}
+          height={420}
           defaultRange="1d"
           defaultInterval="5m"
+          defaultEngine="tradingview"
           externalQuote={quotes[chartSymbol] ?? null}
+          liveConnected={connected}
           referenceLines={
             quotes[chartSymbol]?.previous_close != null
               ? [{ label: `Prev Close ${money(quotes[chartSymbol].previous_close)}`, price: Number(quotes[chartSymbol].previous_close), color: '#64748b' }]

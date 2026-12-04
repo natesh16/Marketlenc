@@ -375,6 +375,7 @@ export default function FundamentalPage() {
             height={320}
             defaultRange="6mo"
             defaultInterval="1d"
+            defaultEngine="ohlcv"
           />
 
           <div className="two-col">

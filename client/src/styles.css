@@ -871,3 +871,11 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--brand
 }
 .planner-metric small { font-size: 11px; color: var(--muted); font-weight: 600; }
 .planner-metric strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.tv-chart-shell {
+  width: 100%;
+  min-height: 400px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}

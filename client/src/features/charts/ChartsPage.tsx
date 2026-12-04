@@ -270,10 +270,12 @@ export default function ChartsPage() {
         key={activeSymbol}
         symbol={activeSymbol}
         title={`${indexLabel ?? activeSymbol} Live Candlestick Chart`}
-        height={440}
+        height={460}
         defaultRange="1d"
         defaultInterval="5m"
+        defaultEngine="tradingview"
         externalQuote={quote}
+        liveConnected={connected}
         referenceLines={referenceLines}
       />
 
@@ -312,9 +314,9 @@ export default function ChartsPage() {
               >
                 Use LTP
               </button>
-              <label className="checkbox small">
+              <label className="checkbox small" title="Plots Entry, Stop, and Target lines in MarketLens OHLCV chart mode">
                 <input type="checkbox" checked={plotLevels} onChange={(e) => setPlotLevels(e.target.checked)} />
-                Plot on chart
+                Plot on MarketLens chart
               </label>
             </div>
           </div>
