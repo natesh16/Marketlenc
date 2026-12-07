@@ -265,6 +265,24 @@ def _quote_one(symbol: str, include_technicals: bool = True, max_age_seconds: in
                 if _is_rate_limit_exc(exc):
                     _RATE_LIMITED_UNTIL = time.time() + 30.0
 
+        if price is None and ticker.endswith(".NS"):
+            try:
+                from providers.nse_suite import fetch_nse_live_quote
+
+                nse_q = fetch_nse_live_quote(ticker)
+                if nse_q and nse_q.get("price") is not None:
+                    price = nse_q.get("price")
+                    previous_close = previous_close if previous_close is not None else nse_q.get("previous_close")
+                    day_open = day_open if day_open is not None else nse_q.get("day_open")
+                    day_high = day_high if day_high is not None else nse_q.get("day_high")
+                    day_low = day_low if day_low is not None else nse_q.get("day_low")
+                    year_high = year_high if year_high is not None else nse_q.get("year_high")
+                    year_low = year_low if year_low is not None else nse_q.get("year_low")
+                    volume = volume if volume is not None else nse_q.get("volume")
+                    source_detail = str(nse_q.get("provider_detail") or "nse_suite")
+            except Exception:
+                pass
+
         if price is None:
             raise ValueError(f"No quote available for {ticker}. Check the NSE/BSE symbol or provider availability.")
 
@@ -441,31 +459,47 @@ def get_candles(symbol: str, interval: str = "5m", range_: str = "1d", force: bo
         except Exception:
             pass
 
-    history = yf.Ticker(ticker).history(period=range_, interval=interval, auto_adjust=False, prepost=False)
-    if history is None or history.empty:
-        raise ValueError(f"No {interval} candles returned for {ticker}")
-    candles = []
-    for stamp, row in history.iterrows():
+    candles: list[dict] = []
+    used_provider = _PROVIDER
+    used_delay = _DELAY_SECONDS
+    try:
+        history = yf.Ticker(ticker).history(period=range_, interval=interval, auto_adjust=False, prepost=False)
+        if history is not None and not history.empty:
+            for stamp, row in history.iterrows():
+                try:
+                    o = _round(row.get("Open"))
+                    h = _round(row.get("High"))
+                    l = _round(row.get("Low"))
+                    c = _round(row.get("Close"))
+                    if o is None or h is None or l is None or c is None or min(o, h, l, c) <= 0:
+                        continue
+                    candles.append({
+                        "t": stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp),
+                        "o": o, "h": h, "l": l, "c": c,
+                        "v": int(row["Volume"]) if pd.notna(row.get("Volume")) else None,
+                    })
+                except Exception:
+                    continue
+    except Exception:
+        candles = []
+
+    if not candles and interval == "1d" and ticker.endswith(".NS"):
         try:
-            o = _round(row.get("Open"))
-            h = _round(row.get("High"))
-            l = _round(row.get("Low"))
-            c = _round(row.get("Close"))
-            if o is None or h is None or l is None or c is None or min(o, h, l, c) <= 0:
-                continue
-            candles.append({
-                "t": stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp),
-                "o": o, "h": h, "l": l, "c": c,
-                "v": int(row["Volume"]) if pd.notna(row.get("Volume")) else None,
-            })
+            from providers.nse_suite import fetch_nse_daily_candles
+
+            nse_res = fetch_nse_daily_candles(ticker)
+            if nse_res and nse_res[0]:
+                candles, used_provider = nse_res
+                used_delay = 0
         except Exception:
-            continue
+            pass
+
     if not candles:
-        raise ValueError(f"No valid {interval} OHLC candles returned for {ticker}")
+        raise ValueError(f"No {interval} candles returned for {ticker}")
     result = {
         "symbol": ticker, "interval": interval, "range": range_, "candles": candles,
         "count": len(candles), "market_state": market_state(),
-        "provider": _PROVIDER, "delay_seconds": _DELAY_SECONDS,
+        "provider": used_provider, "delay_seconds": used_delay,
         "as_of": now_utc().isoformat(), "is_stale": False,
     }
     with _LOCK:

@@ -35,6 +35,7 @@ def test_technical_indicators_report_missing_values_until_warmup():
 
 
 def test_unavailable_provider_never_creates_a_market_quote(monkeypatch):
+    monkeypatch.setattr(gold, "_upstox_mcx_fetch", lambda *args, **kwargs: None)
     monkeypatch.setattr(gold, "fetch_tv_candles", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
     result = gold.fetch_instrument("MCX_GOLD", "5m", refresh=True)
 
@@ -47,6 +48,7 @@ def test_unavailable_provider_never_creates_a_market_quote(monkeypatch):
 def test_overview_withholds_score_when_required_live_inputs_are_missing(monkeypatch):
     unavailable = {"quote": None, "candles": [], "technical": None, "stale": True}
     monkeypatch.setattr(gold, "fetch_instrument", lambda *args, **kwargs: {**unavailable, "instrument": args[0]})
+    monkeypatch.setattr(gold, "fetch_ibja_retail_gold", lambda *args, **kwargs: {})
     monkeypatch.setattr(gold, "fetch_news", lambda *args, **kwargs: {"articles": [], "ai": {"provider": "none"}})
     monkeypatch.setattr(gold, "fetch_economic_events", lambda *args, **kwargs: {"status": "unavailable", "events": []})
 
@@ -55,3 +57,27 @@ def test_overview_withholds_score_when_required_live_inputs_are_missing(monkeypa
     assert result["intelligenceScore"]["score"] is None
     assert result["intelligenceScore"]["missingData"]
     assert "withheld" in result["intelligenceScore"]["explanation"]
+
+
+def test_fetch_ibja_retail_gold_parses_24k_and_22k_table(monkeypatch):
+    gold._RETAIL_CACHE = None
+    html = """
+    <table>
+      <tr><th>Purity</th><th>AM</th><th>PM</th></tr>
+      <tr><td>Gold 999</td><td>128585</td><td>128945</td></tr>
+      <tr><td>Gold 916</td><td>117784</td><td>118114</td></tr>
+      <tr><td>04/12/2026</td><td>125242</td><td>124741</td><td>114722</td></tr>
+    </table>
+    """
+
+    class FakeResp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(gold.requests, "get", lambda *a, **kw: FakeResp())
+    retail = gold.fetch_ibja_retail_gold(refresh=True)
+    assert retail["GOLD_24K_INR"]["quote"]["price"] == 128945.0
+    assert retail["GOLD_22K_INR"]["quote"]["price"] == 118114.0
+    assert "IBJA" in retail["GOLD_24K_INR"]["provider"]

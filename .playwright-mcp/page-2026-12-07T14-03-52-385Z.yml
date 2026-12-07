@@ -1,0 +1,221 @@
+- generic [ref=e2]:
+  - button "Change background image" [ref=e4] [cursor=pointer]:
+    - generic [ref=e9]: Background
+  - generic [ref=e489]:
+    - complementary [ref=e490]:
+      - generic [ref=e491]:
+        - link "MarketLens home" [ref=e492] [cursor=pointer]:
+          - /url: /
+          - generic [ref=e497]: MarketLens
+        - button "Collapse sidebar" [ref=e498] [cursor=pointer]
+      - navigation "Primary navigation" [ref=e500]:
+        - generic [ref=e501]:
+          - generic [ref=e502]: Market
+          - link "Overview" [ref=e503] [cursor=pointer]:
+            - /url: /
+          - link "Market Watch" [ref=e511] [cursor=pointer]:
+            - /url: /watchlist
+          - link "Charts" [ref=e517] [cursor=pointer]:
+            - /url: /charts
+          - link "Fundamentals" [ref=e523] [cursor=pointer]:
+            - /url: /fundamental
+          - link "Research" [ref=e530] [cursor=pointer]:
+            - /url: /research
+          - link "Signals" [ref=e535] [cursor=pointer]:
+            - /url: /signals
+          - link "In Play" [ref=e543] [cursor=pointer]:
+            - /url: /in-play
+          - link "News" [ref=e548] [cursor=pointer]:
+            - /url: /news
+          - link "Gold Intelligence" [ref=e555] [cursor=pointer]:
+            - /url: /gold
+          - link "Alerts" [ref=e561] [cursor=pointer]:
+            - /url: /alerts
+        - generic [ref=e567]:
+          - generic [ref=e568]: Algo Trading
+          - link "Algo Dashboard" [ref=e569] [cursor=pointer]:
+            - /url: /algo-trading
+          - link "Strategy Builder" [ref=e575] [cursor=pointer]:
+            - /url: /algo-trading/strategy-builder
+          - link "Strategy Library" [ref=e582] [cursor=pointer]:
+            - /url: /algo-trading/strategies
+          - link "Backtesting" [ref=e588] [cursor=pointer]:
+            - /url: /algo-trading?tab=backtest
+          - link "Paper Trading" [ref=e596] [cursor=pointer]:
+            - /url: /algo-trading?tab=paper
+          - link "Algo History" [ref=e602] [cursor=pointer]:
+            - /url: /algo-trading/history
+          - link "Risk Management" [ref=e608] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk
+        - generic [ref=e614]:
+          - generic [ref=e615]: Account
+          - link "Broker Connection" [ref=e616] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk&broker=1
+          - button "Settings" [ref=e622] [cursor=pointer]
+          - button "Profile" [ref=e628] [cursor=pointer]
+      - generic [ref=e634]:
+        - 'generic "Market: Market Closed" [ref=e635]':
+          - generic [ref=e637]:
+            - strong [ref=e638]: Market Closed
+            - generic [ref=e639]: 07:33:46 pm IST · Live
+        - 'generic "Zerodha Kite: DISCONNECTED" [ref=e640]':
+          - generic [ref=e642]:
+            - strong [ref=e643]: Zerodha Kite
+            - generic [ref=e644]: DISCONNECTED
+        - generic [ref=e645]:
+          - generic "Signed in as marketlenc@5553" [ref=e646]: marketlenc@5553
+          - button "Sign out" [ref=e647] [cursor=pointer]
+    - generic [ref=e648]:
+      - main [ref=e649]:
+        - generic [ref=e650]:
+          - generic [ref=e651]:
+            - generic [ref=e652]:
+              - generic [ref=e653]: MarketLens terminal
+              - generic [ref=e654]:
+                - strong [ref=e656]: Market closed
+                - generic [ref=e657]: Upstox API
+            - generic [ref=e658]:
+              - textbox "Global stock search" [ref=e660]:
+                - /placeholder: Search stocks, companies, or symbols...
+              - paragraph [ref=e661]: NSE · BSE instruments · latest available price · Enter opens the chart
+            - generic "Current time in India" [ref=e662]:
+              - generic [ref=e663]:
+                - strong [ref=e664]: 07:33:51
+                - generic [ref=e665]: PM
+              - generic [ref=e666]: Monday
+              - generic [ref=e667]: 07 December 2026
+              - generic [ref=e668]: IST — India
+          - generic [ref=e671]:
+            - button "Collapse panels" [expanded] [ref=e672] [cursor=pointer]
+            - generic [ref=e673]: Panels synced 0s ago
+            - button "Refresh panels" [ref=e674] [cursor=pointer]
+          - generic [ref=e675]:
+            - generic [ref=e676]:
+              - region "Market News" [ref=e677]:
+                - generic [ref=e678]:
+                  - heading "Market News" [level=2] [ref=e681]
+                  - button "Refresh market news" [ref=e683] [cursor=pointer]
+                - generic [ref=e686]:
+                  - article [ref=e687]:
+                    - link "Mysuru MP seeks redesign of railway underpass to save trees" [ref=e688] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/karnataka/mysuru-mp-seeks-redesign-of-railway-underpass-to-save-trees/article71787012.ece
+                    - generic [ref=e689]:
+                      - generic [ref=e690]: National
+                      - generic [ref=e691]: The Hindu
+                      - time [ref=e692]: 8m ago
+                  - article [ref=e693]:
+                    - link "Secure State’s share of Bhima waters, JD(S) leader tells govt." [ref=e694] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/karnataka/secure-states-share-of-bhima-waters-jds-leader-tells-govt/article71787312.ece
+                    - generic [ref=e695]:
+                      - generic [ref=e696]: National
+                      - generic [ref=e697]: The Hindu
+                      - time [ref=e698]: 12m ago
+                  - article [ref=e699]:
+                    - link "Dr. NTRUHS endorses IRCF’s resuscitation training initiatives" [ref=e700] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/andhra-pradesh/dr-ntruhs-endorses-ircfs-resuscitation-training-initiatives-makes-bcls-mandatory-for-mbbs-degree/article71786769.ece
+                    - generic [ref=e701]:
+                      - generic [ref=e702]: National
+                      - generic [ref=e703]: The Hindu
+                      - time [ref=e704]: 12m ago
+                  - article [ref=e705]:
+                    - link "Jharkhand CM lauds TG’s focus on skill development, recalls his father’s role in formation of Telangana State" [ref=e706] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/telangana/jharkhand-cm-lauds-tgs-focus-on-skill-development-recalls-his-fathers-role-in-formation-of-telangana-state/article71786708.ece
+                    - generic [ref=e707]:
+                      - generic [ref=e708]: National
+                      - generic [ref=e709]: The Hindu
+                      - time [ref=e710]: 14m ago
+                  - article [ref=e711]:
+                    - link "Karnataka pushes to operationalise two new coal mines, targets 13.5 million tonnes of coal annually from Mandakini and Durgapur mines" [ref=e712] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/karnataka/karnataka-pushes-to-operationalise-two-new-coal-mines-targets-135-million-tonnes-of-coal-annually-from-mandakini-and-durgapur-mines/article71786507.ece
+                    - generic [ref=e713]:
+                      - generic [ref=e714]: National
+                      - generic [ref=e715]: The Hindu
+                      - time [ref=e716]: 15m ago
+                - generic [ref=e717]:
+                  - generic [ref=e718]: Latest five headlines
+                  - link "News desk →" [ref=e719] [cursor=pointer]:
+                    - /url: /news
+              - region "Paper Trading" [ref=e720]:
+                - generic [ref=e721]:
+                  - heading "Paper Trading" [level=2] [ref=e724]
+                  - generic [ref=e725]: Simulated
+                - generic [ref=e726]:
+                  - generic [ref=e727]:
+                    - generic [ref=e728]: Virtual balance
+                    - strong [ref=e729]: ₹4,99,993.30
+                    - generic [ref=e730]: Available ₹4,86,577.30 · Invested ₹13,422.70
+                  - generic [ref=e731]:
+                    - generic [ref=e732]:
+                      - generic [ref=e733]: Today's P&L
+                      - strong [ref=e734]: ₹-6.70
+                      - generic [ref=e735]: "-0.00%"
+                    - generic [ref=e736]:
+                      - generic [ref=e737]: Open positions
+                      - strong [ref=e738]: "2"
+                      - generic [ref=e739]: 0 closed
+                  - generic [ref=e740]:
+                    - generic [ref=e741]: Paper account only · no live broker orders
+                    - link "Open desk →" [ref=e742] [cursor=pointer]:
+                      - /url: /algo-trading?tab=paper
+            - generic [ref=e743]:
+              - region "Watchlist" [ref=e744]:
+                - generic [ref=e745]:
+                  - generic [ref=e746]:
+                    - heading "Watchlist" [level=2] [ref=e748]
+                    - generic [ref=e749]: Idle
+                  - generic [ref=e751]:
+                    - button "Refresh watchlist and live quotes" [ref=e752] [cursor=pointer]
+                    - button "View all" [ref=e755] [cursor=pointer]
+                - generic [ref=e756]:
+                  - strong [ref=e757]: Your watchlist is empty
+                  - paragraph [ref=e758]: Add NSE or BSE symbols to stream prices, changes, and alerts.
+                  - button "Add symbols" [ref=e759] [cursor=pointer]
+              - region "Strategy Performance" [ref=e760]:
+                - generic [ref=e761]:
+                  - heading "Strategy Performance" [level=2] [ref=e764]
+                  - generic [ref=e765]: Paper
+                - generic [ref=e766]:
+                  - generic [ref=e767]:
+                    - generic [ref=e768]:
+                      - generic [ref=e769]: Combined simulated P&L
+                      - strong [ref=e770]: ₹-6.70
+                      - generic [ref=e771]: Realized ₹0.00 · Open ₹-6.70
+                    - generic [ref=e772]: No trade history
+                  - generic [ref=e773]:
+                    - generic [ref=e774]:
+                      - generic [ref=e775]: Active strategies
+                      - strong [ref=e776]: "2"
+                      - generic [ref=e777]: 4 total
+                    - generic [ref=e778]:
+                      - generic [ref=e779]: Running paper
+                      - strong [ref=e780]: "2"
+                      - generic [ref=e781]: 3 paper configured
+                    - generic [ref=e782]:
+                      - generic [ref=e783]: Win rate
+                      - strong [ref=e784]: 0.0%
+                      - generic [ref=e785]: Closed paper trades
+                    - generic [ref=e786]:
+                      - generic [ref=e787]: Completed trades
+                      - strong [ref=e788]: "0"
+                      - generic [ref=e789]: 2 open
+                  - generic [ref=e790]:
+                    - generic [ref=e791]: Paper strategies only · simulated performance
+                    - link "Algo desk →" [ref=e792] [cursor=pointer]:
+                      - /url: /algo-trading
+              - region "NSE Market Pulse" [ref=e793]:
+                - generic [ref=e794]:
+                  - heading "NSE Market Pulse" [level=2] [ref=e797]
+                  - button "Refresh NSE intelligence" [ref=e799] [cursor=pointer]
+                - generic [ref=e802]:
+                  - button "Top Gainers" [ref=e803] [cursor=pointer]
+                  - button "Top Losers" [ref=e804] [cursor=pointer]
+                  - button "Most Active" [ref=e805] [cursor=pointer]
+                  - button "Sectors" [ref=e806] [cursor=pointer]
+                  - button "FII / DII" [ref=e807] [cursor=pointer]
+      - contentinfo [ref=e811]:
+        - generic [ref=e812]: MarketLens · evidence-first Indian equity research & algo workstation
+        - generic [ref=e813]: Not investment advice. Market data may be delayed — check every source label.
+        - generic [ref=e814]:
+          - text: Designed & developed by
+          - link "natesh.online" [ref=e815] [cursor=pointer]:
+            - /url: https://natesh.online

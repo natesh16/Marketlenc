@@ -123,6 +123,15 @@ export async function fetchIndiaOverview(refresh = false) {
   return request<IndiaOverviewPayload>(`/internal/market/india-overview${qs}`, {}, 20_000);
 }
 
+export async function fetchNseIntelligence(refresh = false) {
+  const qs = refresh ? '?refresh=true' : '';
+  return request<Record<string, unknown>>(`/internal/market/nse-intelligence${qs}`, {}, 25_000);
+}
+
+export async function fetchNseStockAnalytics(symbol: string) {
+  return request<Record<string, unknown>>(`/internal/market/nse-stock/${encodeURIComponent(symbol)}`, {}, 20_000);
+}
+
 export async function runPythonAlgoBacktest(payload: Record<string, unknown>) {
   return request<Record<string, unknown>>(
     '/internal/algo/backtest',

@@ -8,28 +8,168 @@ from html.parser import HTMLParser
 import threading
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus, quote, urlparse
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
+from bs4 import BeautifulSoup
 
 from providers.tradingview_feed import fetch_tv_candles
 
 _LOCK = threading.Lock()
 _CACHE: dict[str, tuple[float, dict]] = {}
+_UPSTOX_MCX_CACHE: dict[str, tuple[float, dict]] = {}
+_RETAIL_CACHE: tuple[float, dict] | None = None
 _INSTRUMENTS = {
     "XAUUSD": {"label": "Spot Gold · XAU/USD", "tv": "OANDA:XAUUSD", "yahoo": "XAUUSD=X", "type": "spot", "currency": "USD/oz"},
-    "MCX_GOLD": {"label": "MCX Gold Futures", "tv": "MCX:GOLD1!", "type": "futures", "currency": "INR/10g"},
-    "MCX_GOLD_MINI": {"label": "MCX Gold Mini Futures", "tv": "MCX:GOLDM1!", "type": "futures", "currency": "INR/10g"},
+    "MCX_GOLD": {"label": "MCX Gold Futures", "tv": "MCX:GOLD1!", "upstox_symbol": "GOLD", "type": "futures", "currency": "INR/10g"},
+    "MCX_GOLD_MINI": {"label": "MCX Gold Mini Futures", "tv": "MCX:GOLDM1!", "upstox_symbol": "GOLDM", "type": "futures", "currency": "INR/10g"},
     "USDINR": {"label": "USD/INR", "tv": "FX_IDC:USDINR", "yahoo": "INR=X", "type": "fx", "currency": "INR"},
     "XAGUSD": {"label": "Spot Silver · XAG/USD", "tv": "OANDA:XAGUSD", "yahoo": "XAGUSD=X", "type": "spot", "currency": "USD/oz"},
 }
 _INTERVALS = {"1m", "5m", "15m", "30m", "1h", "4h", "1d"}
 _TV_INTERVAL = {"1m":"1", "5m":"5", "15m":"15", "30m":"30", "1h":"60", "4h":"240", "1d":"1D"}
+_UPSTOX_V3_INTERVAL = {"1m": ("minutes", 1), "5m": ("minutes", 5), "15m": ("minutes", 15), "30m": ("minutes", 30), "1h": ("hours", 1), "4h": ("hours", 1), "1d": ("days", 1)}
 _EVENT_CACHE: tuple[float, dict] | None = None
+
+
+def _upstox_headers() -> dict[str, str] | None:
+    token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
+    if not token:
+        return None
+    return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+
+
+def _resolve_upstox_mcx_contract(underlying: str) -> dict | None:
+    now = time.time()
+    with _LOCK:
+        hit = _UPSTOX_MCX_CACHE.get(underlying)
+        if hit and now - hit[0] < 3600:
+            return hit[1]
+    headers = _upstox_headers()
+    if not headers:
+        return None
+    resp = requests.get(
+        "https://api.upstox.com/v2/instruments/search",
+        params={"query": underlying, "exchanges": "MCX", "records": 20},
+        headers=headers,
+        timeout=8,
+    )
+    resp.raise_for_status()
+    rows = resp.json().get("data") or []
+    today_iso = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    prefix = f"{underlying.upper()} FUT "
+    contracts = [
+        r for r in rows
+        if str(r.get("trading_symbol") or "").upper().startswith(prefix)
+        and str(r.get("instrument_type") or "").upper() == "FUT"
+        and str(r.get("expiry") or "") >= today_iso
+    ]
+    if not contracts:
+        contracts = [
+            r for r in rows
+            if str(r.get("trading_symbol") or "").upper().startswith(prefix)
+            and str(r.get("instrument_type") or "").upper() == "FUT"
+        ]
+    contracts.sort(key=lambda r: str(r.get("expiry") or "9999-99-99"))
+    if not contracts:
+        return None
+    chosen = contracts[0]
+    with _LOCK:
+        _UPSTOX_MCX_CACHE[underlying] = (now, chosen)
+    return chosen
+
+
+def _parse_upstox_candles(raw_candles: list) -> list[dict]:
+    out = []
+    for row in raw_candles or []:
+        if not isinstance(row, (list, tuple)) or len(row) < 5:
+            continue
+        o, h, l, c = _safe(row[1]), _safe(row[2]), _safe(row[3]), _safe(row[4])
+        if o is None or h is None or l is None or c is None or min(o, h, l, c) <= 0:
+            continue
+        vol = int(row[5]) if len(row) > 5 and row[5] is not None else None
+        out.append({"t": str(row[0]), "o": o, "h": h, "l": l, "c": c, "v": vol})
+    out.sort(key=lambda b: b["t"])
+    return out
+
+
+def _upstox_mcx_fetch(underlying: str, interval: str) -> dict | None:
+    headers = _upstox_headers()
+    if not headers:
+        return None
+    contract = _resolve_upstox_mcx_contract(underlying)
+    if not contract:
+        return None
+    inst_key = str(contract["instrument_key"])
+    unit, unit_val = _UPSTOX_V3_INTERVAL[interval]
+    enc_key = quote(inst_key, safe="")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    lookback_days = 180 if interval == "1d" else 21 if interval in ("1h", "4h") else 7
+    from_d = (today - timedelta(days=lookback_days)).isoformat()
+    to_d = today.isoformat()
+
+    merged_by_t: dict[str, dict] = {}
+    for url in (
+        f"https://api.upstox.com/v3/historical-candle/{enc_key}/{unit}/{unit_val}/{to_d}/{from_d}",
+        f"https://api.upstox.com/v3/historical-candle/intraday/{enc_key}/{unit}/{unit_val}",
+    ):
+        try:
+            r = requests.get(url, headers=headers, timeout=8)
+            if r.ok:
+                for bar in _parse_upstox_candles(r.json().get("data", {}).get("candles") or []):
+                    merged_by_t[bar["t"]] = bar
+        except Exception:
+            continue
+
+    candles = [merged_by_t[k] for k in sorted(merged_by_t)]
+    if interval == "4h" and candles:
+        candles = _resample_4h(candles)
+
+    quote_info: dict | None = None
+    try:
+        rq = requests.get(
+            "https://api.upstox.com/v2/market-quote/quotes",
+            params={"instrument_key": inst_key},
+            headers=headers,
+            timeout=8,
+        )
+        if rq.ok:
+            qdata = rq.json().get("data") or {}
+            first_q = next(iter(qdata.values()), None)
+            if isinstance(first_q, dict) and first_q.get("last_price") is not None:
+                ohlc = first_q.get("ohlc") or {}
+                ltp = float(first_q["last_price"])
+                net_chg = _safe(first_q.get("net_change"))
+                prev_close = round(ltp - net_chg, 2) if net_chg is not None else _safe(ohlc.get("close"))
+                chg = net_chg if net_chg is not None else (round(ltp - prev_close, 2) if prev_close else None)
+                chg_pct = round((chg / prev_close) * 100, 4) if chg is not None and prev_close else None
+                quote_info = {
+                    "price": round(ltp, 2),
+                    "change": chg,
+                    "changePct": chg_pct,
+                    "open": _safe(ohlc.get("open")),
+                    "previousClose": prev_close,
+                    "high": _safe(ohlc.get("high")),
+                    "low": _safe(ohlc.get("low")),
+                    "contract": str(contract.get("trading_symbol") or first_q.get("symbol") or underlying),
+                }
+    except Exception:
+        pass
+
+    if not candles and not quote_info:
+        return None
+    return {
+        "candles": candles,
+        "quote": quote_info,
+        "contract": str(contract.get("trading_symbol") or underlying),
+        "provider": f"Upstox MCX API ({contract.get('trading_symbol') or underlying})",
+        "delay_seconds": 0,
+        "as_of": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 def _technical(candles: list[dict]) -> dict:
@@ -131,28 +271,56 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
     if not refresh and hit and now-hit[0] < 25:
         return {**hit[1],"cache":"hit"}
     spec=_INSTRUMENTS[key]; result={"instrument":key,"label":spec["label"],"marketType":spec["type"],"currency":spec["currency"],"timeframe":interval,"quote":None,"candles":[],"technical":None,"provider":None,"delaySeconds":None,"asOf":None,"stale":True,"marketStatus":"Unavailable","error":None}
-    try:
-        payload=fetch_tv_candles(spec["tv"],interval=_TV_INTERVAL[interval],range_="5d" if interval!="1d" else "1y",timeout=7.0)
-        candles=payload.get("candles") or []
-        provider=payload.get("provider"); delay=payload.get("delay_seconds"); as_of=payload.get("as_of")
-        if not candles: raise ValueError("TradingView returned no candles")
-    except Exception as tv_error:
-        if not spec.get("yahoo"):
-            result["error"]=f"{spec['tv']} unavailable: {str(tv_error)[:140]}"
-            return result
+    candles = []
+    upstox_quote = None
+    provider = None
+    delay = None
+
+    if spec.get("upstox_symbol"):
         try:
-            yf_interval="1h" if interval=="4h" else interval
-            period="5d" if yf_interval in ("1m","5m","15m","30m","1h") else "1y"
-            fallback=_yahoo_candles(spec["yahoo"],yf_interval,period)
-            candles=fallback["candles"]
-            if interval=="4h": candles=_resample_4h(candles)
-            provider=fallback["provider"]; delay=fallback["delay_seconds"]; as_of=fallback["as_of"]
-        except Exception as yf_error:
-            result["error"]=f"TradingView and Yahoo data unavailable: {str(yf_error)[:150]}"
-            return result
-    if not candles:
+            u_res = _upstox_mcx_fetch(spec["upstox_symbol"], interval)
+            if u_res:
+                candles = u_res.get("candles") or []
+                upstox_quote = u_res.get("quote")
+                provider = u_res.get("provider")
+                delay = u_res.get("delay_seconds", 0)
+        except Exception:
+            candles = []
+
+    if not candles and not upstox_quote:
+        try:
+            payload=fetch_tv_candles(spec["tv"],interval=_TV_INTERVAL[interval],range_="5d" if interval!="1d" else "1y",timeout=7.0)
+            candles=payload.get("candles") or []
+            provider=payload.get("provider"); delay=payload.get("delay_seconds"); as_of=payload.get("as_of")
+            if not candles: raise ValueError("TradingView returned no candles")
+        except Exception as tv_error:
+            if not spec.get("yahoo"):
+                result["error"]=f"{spec['tv']} unavailable: {str(tv_error)[:140]}"
+                return result
+            try:
+                yf_interval="1h" if interval=="4h" else interval
+                period="5d" if yf_interval in ("1m","5m","15m","30m","1h") else "1y"
+                fallback=_yahoo_candles(spec["yahoo"],yf_interval,period)
+                candles=fallback["candles"]
+                if interval=="4h": candles=_resample_4h(candles)
+                provider=fallback["provider"]; delay=fallback["delay_seconds"]; as_of=fallback["as_of"]
+            except Exception as yf_error:
+                result["error"]=f"TradingView and Yahoo data unavailable: {str(yf_error)[:150]}"
+                return result
+    if not candles and not upstox_quote:
         result["error"]="The selected provider has no candles for this instrument/timeframe"
         return result
+
+    if upstox_quote and not candles:
+        last_at = datetime.now(timezone.utc)
+        result.update({
+            "quote": upstox_quote, "candles": [], "technical": {"status": "insufficient_data"},
+            "provider": provider, "delaySeconds": delay, "asOf": last_at.isoformat(),
+            "stale": False, "marketStatus": "Provider-reported streaming", "error": None,
+        })
+        with _LOCK: _CACHE[cache_key] = (now, result)
+        return result
+
     last=candles[-1]; prev=candles[-2] if len(candles)>1 else None
     daily=[b for b in candles if str(b.get("t",""))[:10]==str(last.get("t",""))[:10]]
     previous_day=[b for b in candles if str(b.get("t",""))[:10] < str(last.get("t",""))[:10]]
@@ -160,11 +328,13 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
     price=float(last["c"]); opening=float(daily[0]["o"]) if daily else float(last["o"])
     day_high=max(float(b["h"]) for b in daily) if daily else float(last["h"]); day_low=min(float(b["l"]) for b in daily) if daily else float(last["l"])
     change=price-prev_close if prev_close else None
+    quote_obj = upstox_quote or {"price":price,"change":change,"changePct":round(change/prev_close*100,4) if change is not None and prev_close else None,"open":opening,"previousClose":prev_close,"high":day_high,"low":day_low}
     last_at=datetime.fromisoformat(str(last["t"]).replace("Z","+00:00"))
     if last_at.tzinfo is None: last_at=last_at.replace(tzinfo=timezone.utc)
     freshness={"1m":300,"5m":900,"15m":1800,"30m":3600,"1h":7200,"4h":21600,"1d":345600}[interval]
     stale=(datetime.now(timezone.utc)-last_at.astimezone(timezone.utc)).total_seconds()>freshness
-    result.update({"quote":{"price":price,"change":change,"changePct":round(change/prev_close*100,4) if change is not None and prev_close else None,"open":opening,"previousClose":prev_close,"high":day_high,"low":day_low},"candles":candles,"technical":_technical(candles),"provider":provider,"delaySeconds":delay,"asOf":last_at.isoformat(),"stale":stale,"marketStatus":"Last bar is stale" if stale else (f"Provider-reported delayed · {delay}s" if delay else "Provider-reported streaming"),"error":None})
+    if upstox_quote: stale = False
+    result.update({"quote":quote_obj,"candles":candles,"technical":_technical(candles),"provider":provider,"delaySeconds":delay,"asOf":last_at.isoformat(),"stale":stale,"marketStatus":"Last bar is stale" if stale else (f"Provider-reported delayed · {delay}s" if delay else "Provider-reported streaming"),"error":None})
     with _LOCK: _CACHE[cache_key]=(now,result)
     return result
 
@@ -269,9 +439,103 @@ def fetch_economic_events(refresh: bool=False, days: int=45) -> dict:
     return result
 
 
+def fetch_ibja_retail_gold(refresh: bool = False) -> dict:
+    """Fetch official India Bullion & Jewellers Association (IBJA) 24K (999) and 22K (916) rates per 10g."""
+    global _RETAIL_CACHE
+    now = time.time()
+    with _LOCK:
+        if not refresh and _RETAIL_CACHE and (now - _RETAIL_CACHE[0]) < 900:
+            return _RETAIL_CACHE[1]
+
+    unavailable = {
+        k: {
+            "instrument": k,
+            "label": label,
+            "quote": None,
+            "provider": None,
+            "asOf": None,
+            "stale": True,
+            "status": "Unavailable: IBJA retail gold benchmark temporarily unreachable",
+        }
+        for k, label in (("GOLD_24K_INR", "India retail gold 24K"), ("GOLD_22K_INR", "India retail gold 22K"))
+    }
+    try:
+        resp = requests.get(
+            "https://ibjarates.com/",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0 Safari/537.36"},
+            timeout=8,
+        )
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        rows = [[td.get_text(strip=True) for td in tr.find_all(["th", "td"])] for tr in soup.find_all("tr")]
+
+        def _parse_num(raw: str | None) -> float | None:
+            if not raw:
+                return None
+            cleaned = re.sub(r"[^0-9.]", "", raw)
+            if not cleaned:
+                return None
+            val = float(cleaned)
+            return val if val > 0 else None
+
+        rates: dict[str, tuple[float | None, float | None]] = {}
+        for row in rows:
+            if len(row) >= 3 and row[0].strip().lower() in ("gold 999", "gold 916"):
+                rates[row[0].strip().lower()] = (_parse_num(row[1]), _parse_num(row[2]))
+
+        prev_999 = prev_916 = None
+        for row in rows:
+            if len(row) >= 4 and re.fullmatch(r"\d{2}/\d{2}/\d{4}", row[0].strip()):
+                p999 = _parse_num(row[1])
+                p916 = _parse_num(row[3]) if len(row) > 3 else None
+                if p999:
+                    prev_999 = p999
+                if p916:
+                    prev_916 = p916
+                if prev_999 and prev_916:
+                    break
+
+        as_of = datetime.now(timezone.utc).isoformat()
+        out = {}
+        for key, label, row_key, prev_val in (
+            ("GOLD_24K_INR", "India retail gold 24K (999)", "gold 999", prev_999),
+            ("GOLD_22K_INR", "India retail gold 22K (916)", "gold 916", prev_916),
+        ):
+            am, pm = rates.get(row_key, (None, None))
+            latest = pm or am
+            if latest is None:
+                out[key] = unavailable[key]
+                continue
+            ref = prev_val or am
+            chg = round(latest - ref, 2) if ref else None
+            chg_pct = round((chg / ref) * 100.0, 2) if chg is not None and ref else None
+            out[key] = {
+                "instrument": key,
+                "label": label,
+                "quote": {
+                    "price": round(latest, 2),
+                    "am": am,
+                    "pm": pm,
+                    "previousClose": ref,
+                    "change": chg,
+                    "changePct": chg_pct,
+                    "unit": "INR/10g",
+                },
+                "provider": "IBJA Official Benchmark",
+                "asOf": as_of,
+                "stale": False,
+                "status": f"Official IBJA 10g rate (AM ₹{am:,.0f}" + (f" · PM ₹{pm:,.0f})" if pm else ")"),
+            }
+        with _LOCK:
+            _RETAIL_CACHE = (now, out)
+        return out
+    except Exception:
+        return unavailable
+
+
 def overview(timeframe: str="5m", refresh: bool=False) -> dict:
     instruments={key:fetch_instrument(key,timeframe,refresh) for key in _INSTRUMENTS}
-    retail={k:{"instrument":k,"label":label,"quote":None,"provider":None,"asOf":None,"stale":True,"status":"Unavailable: no configured, verified retail gold rate provider"} for k,label in (("GOLD_24K_INR","India retail gold 24K"),("GOLD_22K_INR","India retail gold 22K"))}
+    retail=fetch_ibja_retail_gold(refresh=refresh)
     fx=instruments["USDINR"]["quote"]; spot=instruments["XAUUSD"]["quote"]
     spot_stale=bool(instruments["XAUUSD"].get("stale")); fx_stale=bool(instruments["USDINR"].get("stale"))
     implied_inr_per_10g=round(float(spot["price"])*float(fx["price"])*10/31.1034768,2) if spot and fx else None
@@ -287,7 +551,9 @@ def overview(timeframe: str="5m", refresh: bool=False) -> dict:
     coverage_missing=[]
     for key,value in instruments.items():
         if value["quote"] is None: coverage_missing.append(f"{key} price data")
-    coverage_missing.extend(["India 24K retail rate provider not configured","India 22K retail rate provider not configured"])
+    for rkey, rval in retail.items():
+        if rval.get("quote") is None:
+            coverage_missing.append(f"{rval.get('label', rkey)} rate unavailable")
     signal=[]
     for key in ("XAUUSD","MCX_GOLD","MCX_GOLD_MINI"):
         data=instruments[key]; tech=data.get("technical") or {}; quote=data.get("quote") or {}

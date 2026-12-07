@@ -1,0 +1,622 @@
+- generic [ref=f4e2]:
+  - button "Change background image" [ref=f4e4] [cursor=pointer]:
+    - generic [ref=f4e9]: Background
+  - generic [ref=f4e14]:
+    - complementary [ref=f4e15]:
+      - generic [ref=f4e16]:
+        - link "MarketLens home" [ref=f4e17] [cursor=pointer]:
+          - /url: /
+          - generic [ref=f4e22]: MarketLens
+        - button "Collapse sidebar" [ref=f4e23] [cursor=pointer]
+      - navigation "Primary navigation" [ref=f4e25]:
+        - generic [ref=f4e26]:
+          - generic [ref=f4e27]: Market
+          - link "Overview" [ref=f4e28] [cursor=pointer]:
+            - /url: /
+          - link "Market Watch" [ref=f4e36] [cursor=pointer]:
+            - /url: /watchlist
+          - link "Charts" [ref=f4e42] [cursor=pointer]:
+            - /url: /charts
+          - link "Fundamentals" [ref=f4e48] [cursor=pointer]:
+            - /url: /fundamental
+          - link "Research" [ref=f4e55] [cursor=pointer]:
+            - /url: /research
+          - link "Signals" [ref=f4e60] [cursor=pointer]:
+            - /url: /signals
+          - link "In Play" [ref=f4e68] [cursor=pointer]:
+            - /url: /in-play
+          - link "News" [ref=f4e73] [cursor=pointer]:
+            - /url: /news
+          - link "Gold Intelligence" [ref=f4e80] [cursor=pointer]:
+            - /url: /gold
+          - link "Alerts" [ref=f4e86] [cursor=pointer]:
+            - /url: /alerts
+        - generic [ref=f4e92]:
+          - generic [ref=f4e93]: Algo Trading
+          - link "Algo Dashboard" [ref=f4e94] [cursor=pointer]:
+            - /url: /algo-trading
+          - link "Strategy Builder" [ref=f4e100] [cursor=pointer]:
+            - /url: /algo-trading/strategy-builder
+          - link "Strategy Library" [ref=f4e107] [cursor=pointer]:
+            - /url: /algo-trading/strategies
+          - link "Backtesting" [ref=f4e113] [cursor=pointer]:
+            - /url: /algo-trading?tab=backtest
+          - link "Paper Trading" [ref=f4e121] [cursor=pointer]:
+            - /url: /algo-trading?tab=paper
+          - link "Algo History" [ref=f4e127] [cursor=pointer]:
+            - /url: /algo-trading/history
+          - link "Risk Management" [ref=f4e133] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk
+        - generic [ref=f4e139]:
+          - generic [ref=f4e140]: Account
+          - link "Broker Connection" [ref=f4e141] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk&broker=1
+          - button "Settings" [ref=f4e147] [cursor=pointer]
+          - button "Profile" [ref=f4e153] [cursor=pointer]
+      - generic [ref=f4e159]:
+        - 'generic "Market: Market Closed" [ref=f4e160]':
+          - generic [ref=f4e162]:
+            - strong [ref=f4e163]: Market Closed
+            - generic [ref=f4e164]: 07:49:32 pm IST · Live
+        - 'generic "Zerodha Kite: DISCONNECTED" [ref=f4e165]':
+          - generic [ref=f4e167]:
+            - strong [ref=f4e168]: Zerodha Kite
+            - generic [ref=f4e169]: DISCONNECTED
+        - generic [ref=f4e170]:
+          - generic "Signed in as marketlenc@5553" [ref=f4e171]: marketlenc@5553
+          - button "Sign out" [ref=f4e172] [cursor=pointer]
+    - generic [ref=f4e173]:
+      - region "Indian national market live ticker" [ref=f4e174]:
+        - generic [ref=f4e175]:
+          - generic [ref=f4e176]:
+            - generic [ref=f4e177]:
+              - generic [ref=f4e178]: LIVE INDIA
+              - generic [ref=f4e180]: 0s ago · ~15m delay
+            - generic [ref=f4e181]:
+              - group "Filter Indian ticker items" [ref=f4e182]:
+                - button "All" [ref=f4e183] [cursor=pointer]
+                - button "Indices" [ref=f4e184] [cursor=pointer]
+                - button "Stocks" [ref=f4e185] [cursor=pointer]
+              - button "Sync" [ref=f4e186] [cursor=pointer]
+          - generic [ref=f4e187]:
+            - link "NIFTY 50 NSE 25,921.2 +222.30 (+0.87%)" [ref=f4e188] [cursor=pointer]:
+              - /url: /charts/%5ENSEI
+              - generic [ref=f4e189]:
+                - generic [ref=f4e190]: NIFTY 50
+                - generic [ref=f4e191]: NSE
+              - generic [ref=f4e192]:
+                - strong [ref=f4e193]: 25,921.2
+                - generic [ref=f4e194]: +222.30 (+0.87%)
+            - link "SENSEX BSE 84,199.85 +402.91 (+0.48%)" [ref=f4e195] [cursor=pointer]:
+              - /url: /charts/%5EBSESN
+              - generic [ref=f4e196]:
+                - generic [ref=f4e197]: SENSEX
+                - generic [ref=f4e198]: BSE
+              - generic [ref=f4e199]:
+                - strong [ref=f4e200]: 84,199.85
+                - generic [ref=f4e201]: +402.91 (+0.48%)
+            - link "NIFTY BANK NSE 64,265.6 +146.85 (+0.23%)" [ref=f4e202] [cursor=pointer]:
+              - /url: /charts/%5ENSEBANK
+              - generic [ref=f4e203]:
+                - generic [ref=f4e204]: NIFTY BANK
+                - generic [ref=f4e205]: NSE
+              - generic [ref=f4e206]:
+                - strong [ref=f4e207]: 64,265.6
+                - generic [ref=f4e208]: +146.85 (+0.23%)
+            - link "NIFTY IT NSE 34,443.95 +1520.05 (+4.62%)" [ref=f4e209] [cursor=pointer]:
+              - /url: /charts/%5ECNXIT
+              - generic [ref=f4e210]:
+                - generic [ref=f4e211]: NIFTY IT
+                - generic [ref=f4e212]: NSE
+              - generic [ref=f4e213]:
+                - strong [ref=f4e214]: 34,443.95
+                - generic [ref=f4e215]: +1520.05 (+4.62%)
+            - link "INDIA VIX NSE 15.06 -0.04 (-0.25%)" [ref=f4e216] [cursor=pointer]:
+              - /url: /charts/%5EINDIAVIX
+              - generic [ref=f4e217]:
+                - generic [ref=f4e218]: INDIA VIX
+                - generic [ref=f4e219]: NSE
+              - generic [ref=f4e220]:
+                - strong [ref=f4e221]: "15.06"
+                - generic [ref=f4e222]: "-0.04 (-0.25%)"
+            - link "RELIANCE NSE ₹1,339 0.00 (0.00%)" [ref=f4e223] [cursor=pointer]:
+              - /url: /fundamental/RELIANCE
+              - generic [ref=f4e224]:
+                - generic [ref=f4e225]: RELIANCE
+                - generic [ref=f4e226]: NSE
+              - generic [ref=f4e227]:
+                - strong [ref=f4e228]: ₹1,339
+                - generic [ref=f4e229]: 0.00 (0.00%)
+            - link "TCS NSE ₹2,664.6 +118.60 (+4.66%)" [ref=f4e230] [cursor=pointer]:
+              - /url: /fundamental/TCS
+              - generic [ref=f4e231]:
+                - generic [ref=f4e232]: TCS
+                - generic [ref=f4e233]: NSE
+              - generic [ref=f4e234]:
+                - strong [ref=f4e235]: ₹2,664.6
+                - generic [ref=f4e236]: +118.60 (+4.66%)
+            - link "HDFCBANK NSE ₹869 +6.90 (+0.80%)" [ref=f4e237] [cursor=pointer]:
+              - /url: /fundamental/HDFCBANK
+              - generic [ref=f4e238]:
+                - generic [ref=f4e239]: HDFCBANK
+                - generic [ref=f4e240]: NSE
+              - generic [ref=f4e241]:
+                - strong [ref=f4e242]: ₹869
+                - generic [ref=f4e243]: +6.90 (+0.80%)
+            - link "INFY NSE ₹1,221.9 +50.60 (+4.32%)" [ref=f4e244] [cursor=pointer]:
+              - /url: /fundamental/INFY
+              - generic [ref=f4e245]:
+                - generic [ref=f4e246]: INFY
+                - generic [ref=f4e247]: NSE
+              - generic [ref=f4e248]:
+                - strong [ref=f4e249]: ₹1,221.9
+                - generic [ref=f4e250]: +50.60 (+4.32%)
+            - link "SBIN NSE ₹1,129.8 +2.90 (+0.26%)" [ref=f4e251] [cursor=pointer]:
+              - /url: /fundamental/SBIN
+              - generic [ref=f4e252]:
+                - generic [ref=f4e253]: SBIN
+                - generic [ref=f4e254]: NSE
+              - generic [ref=f4e255]:
+                - strong [ref=f4e256]: ₹1,129.8
+                - generic [ref=f4e257]: +2.90 (+0.26%)
+            - link "ITC NSE ₹304.5 0.00 (0.00%)" [ref=f4e258] [cursor=pointer]:
+              - /url: /fundamental/ITC
+              - generic [ref=f4e259]:
+                - generic [ref=f4e260]: ITC
+                - generic [ref=f4e261]: NSE
+              - generic [ref=f4e262]:
+                - strong [ref=f4e263]: ₹304.5
+                - generic [ref=f4e264]: 0.00 (0.00%)
+      - main [ref=f4e265]:
+        - generic [ref=f4e266]:
+          - generic [ref=f4e268]:
+            - paragraph [ref=f4e269]: Auditable Trading Activity Journal
+            - heading "Algo History & Execution Archive" [level=1] [ref=f4e270]
+            - paragraph [ref=f4e271]: Immutable chronological log of strategy signals, orders, completed trades, and exact strategy-version chart reconstructions.
+          - generic [ref=f4e272]:
+            - generic [ref=f4e273]:
+              - generic [ref=f4e274]: Strategies Executed
+              - strong [ref=f4e275]: "3"
+            - generic [ref=f4e276]:
+              - generic [ref=f4e277]: Signals Generated
+              - strong [ref=f4e278]: "0"
+            - generic [ref=f4e279]:
+              - generic [ref=f4e280]: Orders Created
+              - strong [ref=f4e281]: "2"
+            - generic [ref=f4e282]:
+              - generic [ref=f4e283]: Completed Trades
+              - strong [ref=f4e284]: "0"
+            - generic [ref=f4e285]:
+              - generic [ref=f4e286]: Realized P&L
+              - strong [ref=f4e287]: ₹0.00
+            - generic [ref=f4e288]:
+              - generic [ref=f4e289]: Winning Trades
+              - strong [ref=f4e290]: "0"
+            - generic [ref=f4e291]:
+              - generic [ref=f4e292]: Losing Trades
+              - strong [ref=f4e293]: "0"
+          - generic [ref=f4e294]:
+            - heading "Filters" [level=3] [ref=f4e295]
+            - generic [ref=f4e296]:
+              - generic [ref=f4e297]:
+                - text: Strategy Name
+                - textbox "Strategy Name" [ref=f4e298]:
+                  - /placeholder: Filter strategy…
+              - generic [ref=f4e299]:
+                - text: Symbol
+                - textbox "Symbol" [ref=f4e300]:
+                  - /placeholder: e.g. RELIANCE
+              - generic [ref=f4e301]:
+                - text: Exchange
+                - combobox "Exchange" [ref=f4e303] [cursor=pointer]:
+                  - generic [ref=f4e304]: All
+              - generic [ref=f4e307]:
+                - text: Execution Mode
+                - combobox "Execution Mode" [ref=f4e309] [cursor=pointer]:
+                  - generic [ref=f4e310]: All
+              - generic [ref=f4e313]:
+                - text: Signal Type
+                - combobox "Signal Type" [ref=f4e315] [cursor=pointer]:
+                  - generic [ref=f4e316]: All
+              - generic [ref=f4e319]:
+                - text: Profit / Loss
+                - combobox "Profit / Loss" [ref=f4e321] [cursor=pointer]:
+                  - generic [ref=f4e322]: All Trades
+              - generic [ref=f4e325]:
+                - text: Start Date
+                - textbox "Start Date" [ref=f4e326]
+              - generic [ref=f4e327]:
+                - text: End Date
+                - textbox "End Date" [ref=f4e328]
+          - generic [ref=f4e329]:
+            - generic [ref=f4e330]:
+              - heading "Completed Trade History (0)" [level=2] [ref=f4e331]
+              - paragraph [ref=f4e332]: Click "VIEW ON CHART" to inspect the trade using the exact strategy snapshot active at execution time.
+            - paragraph [ref=f4e333]: No completed trades recorded yet.
+          - generic [ref=f4e334]:
+            - generic [ref=f4e335]:
+              - heading "Activity History Journal (37)" [level=2] [ref=f4e336]
+              - generic [ref=f4e337]:
+                - button "Prev" [disabled] [ref=f4e338]
+                - generic [ref=f4e339]: Page 1
+                - button "Next" [ref=f4e340] [cursor=pointer]
+            - table [ref=f4e342]:
+              - rowgroup [ref=f4e343]:
+                - row [ref=f4e344]:
+                  - columnheader "Date & Time" [ref=f4e345]
+                  - columnheader "Strategy" [ref=f4e346]
+                  - columnheader "Symbol" [ref=f4e347]
+                  - columnheader "Event Type" [ref=f4e348]
+                  - columnheader "Signal" [ref=f4e349]
+                  - columnheader "Price" [ref=f4e350]
+                  - columnheader "Qty" [ref=f4e351]
+                  - columnheader "Status" [ref=f4e352]
+                  - columnheader "Realized P&L" [ref=f4e353]
+                  - columnheader "Mode" [ref=f4e354]
+                  - columnheader [ref=f4e355]
+              - rowgroup [ref=f4e356]:
+                - row [ref=f4e357]:
+                  - cell "7 Dec 2026, 7:27 pm" [ref=f4e358]
+                  - cell "SMA 6/30 + RSI Crossover" [ref=f4e359]
+                  - cell [ref=f4e360]:
+                    - strong [ref=f4e361]: RELIANCE
+                  - cell "Strategy Evaluated" [ref=f4e362]
+                  - cell "HOLD" [ref=f4e363]
+                  - cell "₹1,342.27" [ref=f4e365]
+                  - cell "—" [ref=f4e366]
+                  - cell "NO_ACTION" [ref=f4e367]
+                  - cell "—" [ref=f4e368]
+                  - cell "PAPER" [ref=f4e369]
+                  - cell [ref=f4e370]:
+                    - generic [ref=f4e371]:
+                      - button "Inspect" [ref=f4e372] [cursor=pointer]
+                      - button "Timeline" [ref=f4e373] [cursor=pointer]
+                - row [ref=f4e374]:
+                  - cell "7 Dec 2026, 7:27 pm" [ref=f4e375]
+                  - cell "SMA 6/30 + RSI Crossover" [ref=f4e376]
+                  - cell [ref=f4e377]:
+                    - strong [ref=f4e378]: RELIANCE
+                  - cell "Strategy Evaluated" [ref=f4e379]
+                  - cell "HOLD" [ref=f4e380]
+                  - cell "—" [ref=f4e382]
+                  - cell "—" [ref=f4e383]
+                  - cell "NO_ACTION" [ref=f4e384]
+                  - cell "—" [ref=f4e385]
+                  - cell "PAPER" [ref=f4e386]
+                  - cell [ref=f4e387]:
+                    - generic [ref=f4e388]:
+                      - button "Inspect" [ref=f4e389] [cursor=pointer]
+                      - button "Timeline" [ref=f4e390] [cursor=pointer]
+                - row [ref=f4e391]:
+                  - cell "6 Dec 2026, 9:27 am" [ref=f4e392]
+                  - cell "STRATEGY" [ref=f4e393]
+                  - cell [ref=f4e394]:
+                    - strong [ref=f4e395]: —
+                  - cell "STRATEGY_CREATED" [ref=f4e396]
+                  - cell "—" [ref=f4e397]
+                  - cell "—" [ref=f4e399]
+                  - cell "—" [ref=f4e400]
+                  - cell "INFO" [ref=f4e401]
+                  - cell "—" [ref=f4e402]
+                  - cell "PAPER" [ref=f4e403]
+                  - cell [ref=f4e404]:
+                    - button "Inspect" [ref=f4e406] [cursor=pointer]
+                - row [ref=f4e407]:
+                  - cell "5 Dec 2026, 4:13 pm" [ref=f4e408]
+                  - cell "SMA 6/30 + RSI Crossover" [ref=f4e409]
+                  - cell [ref=f4e410]:
+                    - strong [ref=f4e411]: RELIANCE
+                  - cell "Strategy Evaluated" [ref=f4e412]
+                  - cell "HOLD" [ref=f4e413]
+                  - cell "₹1,342.27" [ref=f4e415]
+                  - cell "—" [ref=f4e416]
+                  - cell "NO_ACTION" [ref=f4e417]
+                  - cell "—" [ref=f4e418]
+                  - cell "PAPER" [ref=f4e419]
+                  - cell [ref=f4e420]:
+                    - generic [ref=f4e421]:
+                      - button "Inspect" [ref=f4e422] [cursor=pointer]
+                      - button "Timeline" [ref=f4e423] [cursor=pointer]
+                - row [ref=f4e424]:
+                  - cell "5 Dec 2026, 4:13 pm" [ref=f4e425]
+                  - cell "STRATEGY" [ref=f4e426]
+                  - cell [ref=f4e427]:
+                    - strong [ref=f4e428]: —
+                  - cell "STRATEGY_ACTIVATED" [ref=f4e429]
+                  - cell "—" [ref=f4e430]
+                  - cell "—" [ref=f4e432]
+                  - cell "—" [ref=f4e433]
+                  - cell "INFO" [ref=f4e434]
+                  - cell "—" [ref=f4e435]
+                  - cell "PAPER" [ref=f4e436]
+                  - cell [ref=f4e437]:
+                    - button "Inspect" [ref=f4e439] [cursor=pointer]
+                - row [ref=f4e440]:
+                  - cell "5 Dec 2026, 4:13 pm" [ref=f4e441]
+                  - cell "STRATEGY" [ref=f4e442]
+                  - cell [ref=f4e443]:
+                    - strong [ref=f4e444]: —
+                  - cell "STRATEGY_ACTIVATED" [ref=f4e445]
+                  - cell "—" [ref=f4e446]
+                  - cell "—" [ref=f4e448]
+                  - cell "—" [ref=f4e449]
+                  - cell "INFO" [ref=f4e450]
+                  - cell "—" [ref=f4e451]
+                  - cell "PAPER" [ref=f4e452]
+                  - cell [ref=f4e453]:
+                    - button "Inspect" [ref=f4e455] [cursor=pointer]
+                - row [ref=f4e456]:
+                  - cell "5 Dec 2026, 11:53 am" [ref=f4e457]
+                  - cell "Manual Paper Trade" [ref=f4e458]
+                  - cell [ref=f4e459]:
+                    - strong [ref=f4e460]: RELIANCE
+                  - cell "Order EXECUTED" [ref=f4e461]
+                  - cell "BUY" [ref=f4e462]
+                  - cell "₹1,342.27" [ref=f4e464]
+                  - cell "5" [ref=f4e465]
+                  - cell "EXECUTED" [ref=f4e466]
+                  - cell "—" [ref=f4e467]
+                  - cell "PAPER" [ref=f4e468]
+                  - cell [ref=f4e469]:
+                    - button "Inspect" [ref=f4e471] [cursor=pointer]
+                - row [ref=f4e472]:
+                  - cell "5 Dec 2026, 11:53 am" [ref=f4e473]
+                  - cell "PAPER_ORDER" [ref=f4e474]
+                  - cell [ref=f4e475]:
+                    - strong [ref=f4e476]: RELIANCE
+                  - cell "POSITION_OPENED" [ref=f4e477]
+                  - cell "—" [ref=f4e478]
+                  - cell "—" [ref=f4e480]
+                  - cell "—" [ref=f4e481]
+                  - cell "INFO" [ref=f4e482]
+                  - cell "—" [ref=f4e483]
+                  - cell "PAPER" [ref=f4e484]
+                  - cell [ref=f4e485]:
+                    - button "Inspect" [ref=f4e487] [cursor=pointer]
+                - row [ref=f4e488]:
+                  - cell "5 Dec 2026, 11:53 am" [ref=f4e489]
+                  - cell "PAPER_ORDER" [ref=f4e490]
+                  - cell [ref=f4e491]:
+                    - strong [ref=f4e492]: RELIANCE
+                  - cell "PAPER_ORDER_EXECUTED" [ref=f4e493]
+                  - cell "—" [ref=f4e494]
+                  - cell "—" [ref=f4e496]
+                  - cell "—" [ref=f4e497]
+                  - cell "INFO" [ref=f4e498]
+                  - cell "—" [ref=f4e499]
+                  - cell "PAPER" [ref=f4e500]
+                  - cell [ref=f4e501]:
+                    - button "Inspect" [ref=f4e503] [cursor=pointer]
+                - row [ref=f4e504]:
+                  - cell "5 Dec 2026, 11:52 am" [ref=f4e505]
+                  - cell "STRATEGY" [ref=f4e506]
+                  - cell [ref=f4e507]:
+                    - strong [ref=f4e508]: —
+                  - cell "STRATEGY_CREATED" [ref=f4e509]
+                  - cell "—" [ref=f4e510]
+                  - cell "—" [ref=f4e512]
+                  - cell "—" [ref=f4e513]
+                  - cell "INFO" [ref=f4e514]
+                  - cell "—" [ref=f4e515]
+                  - cell "PAPER" [ref=f4e516]
+                  - cell [ref=f4e517]:
+                    - button "Inspect" [ref=f4e519] [cursor=pointer]
+                - row [ref=f4e520]:
+                  - cell "5 Dec 2026, 8:47 am" [ref=f4e521]
+                  - cell "STRATEGY" [ref=f4e522]
+                  - cell [ref=f4e523]:
+                    - strong [ref=f4e524]: —
+                  - cell "STRATEGY_ARCHIVED" [ref=f4e525]
+                  - cell "—" [ref=f4e526]
+                  - cell "—" [ref=f4e528]
+                  - cell "—" [ref=f4e529]
+                  - cell "INFO" [ref=f4e530]
+                  - cell "—" [ref=f4e531]
+                  - cell "PAPER" [ref=f4e532]
+                  - cell [ref=f4e533]:
+                    - button "Inspect" [ref=f4e535] [cursor=pointer]
+                - row [ref=f4e536]:
+                  - cell "5 Dec 2026, 8:47 am" [ref=f4e537]
+                  - cell "STRATEGY" [ref=f4e538]
+                  - cell [ref=f4e539]:
+                    - strong [ref=f4e540]: —
+                  - cell "STRATEGY_ARCHIVED" [ref=f4e541]
+                  - cell "—" [ref=f4e542]
+                  - cell "—" [ref=f4e544]
+                  - cell "—" [ref=f4e545]
+                  - cell "INFO" [ref=f4e546]
+                  - cell "—" [ref=f4e547]
+                  - cell "PAPER" [ref=f4e548]
+                  - cell [ref=f4e549]:
+                    - button "Inspect" [ref=f4e551] [cursor=pointer]
+                - row [ref=f4e552]:
+                  - cell "5 Dec 2026, 8:46 am" [ref=f4e553]
+                  - cell "BACKTEST" [ref=f4e554]
+                  - cell [ref=f4e555]:
+                    - strong [ref=f4e556]: —
+                  - cell "BACKTEST_COMPLETED" [ref=f4e557]
+                  - cell "—" [ref=f4e558]
+                  - cell "—" [ref=f4e560]
+                  - cell "—" [ref=f4e561]
+                  - cell "INFO" [ref=f4e562]
+                  - cell "—" [ref=f4e563]
+                  - cell "PAPER" [ref=f4e564]
+                  - cell [ref=f4e565]:
+                    - button "Inspect" [ref=f4e567] [cursor=pointer]
+                - row [ref=f4e568]:
+                  - cell "5 Dec 2026, 8:41 am" [ref=f4e569]
+                  - cell "Manual Paper Trade" [ref=f4e570]
+                  - cell [ref=f4e571]:
+                    - strong [ref=f4e572]: RELIANCE
+                  - cell "Order EXECUTED" [ref=f4e573]
+                  - cell "BUY" [ref=f4e574]
+                  - cell "₹1,342.27" [ref=f4e576]
+                  - cell "5" [ref=f4e577]
+                  - cell "EXECUTED" [ref=f4e578]
+                  - cell "—" [ref=f4e579]
+                  - cell "PAPER" [ref=f4e580]
+                  - cell [ref=f4e581]:
+                    - button "Inspect" [ref=f4e583] [cursor=pointer]
+                - row [ref=f4e584]:
+                  - cell "5 Dec 2026, 8:41 am" [ref=f4e585]
+                  - cell "PAPER_ORDER" [ref=f4e586]
+                  - cell [ref=f4e587]:
+                    - strong [ref=f4e588]: RELIANCE
+                  - cell "POSITION_OPENED" [ref=f4e589]
+                  - cell "—" [ref=f4e590]
+                  - cell "—" [ref=f4e592]
+                  - cell "—" [ref=f4e593]
+                  - cell "INFO" [ref=f4e594]
+                  - cell "—" [ref=f4e595]
+                  - cell "PAPER" [ref=f4e596]
+                  - cell [ref=f4e597]:
+                    - button "Inspect" [ref=f4e599] [cursor=pointer]
+                - row [ref=f4e600]:
+                  - cell "5 Dec 2026, 8:41 am" [ref=f4e601]
+                  - cell "PAPER_ORDER" [ref=f4e602]
+                  - cell [ref=f4e603]:
+                    - strong [ref=f4e604]: RELIANCE
+                  - cell "PAPER_ORDER_EXECUTED" [ref=f4e605]
+                  - cell "—" [ref=f4e606]
+                  - cell "—" [ref=f4e608]
+                  - cell "—" [ref=f4e609]
+                  - cell "INFO" [ref=f4e610]
+                  - cell "—" [ref=f4e611]
+                  - cell "PAPER" [ref=f4e612]
+                  - cell [ref=f4e613]:
+                    - button "Inspect" [ref=f4e615] [cursor=pointer]
+                - row [ref=f4e616]:
+                  - cell "4 Dec 2026, 7:31 pm" [ref=f4e617]
+                  - cell "SMA 6/30 + RSI Crossover" [ref=f4e618]
+                  - cell [ref=f4e619]:
+                    - strong [ref=f4e620]: RELIANCE
+                  - cell "Strategy Evaluated" [ref=f4e621]
+                  - cell "HOLD" [ref=f4e622]
+                  - cell "—" [ref=f4e624]
+                  - cell "—" [ref=f4e625]
+                  - cell "NO_ACTION" [ref=f4e626]
+                  - cell "—" [ref=f4e627]
+                  - cell "PAPER" [ref=f4e628]
+                  - cell [ref=f4e629]:
+                    - generic [ref=f4e630]:
+                      - button "Inspect" [ref=f4e631] [cursor=pointer]
+                      - button "Timeline" [ref=f4e632] [cursor=pointer]
+                - row [ref=f4e633]:
+                  - cell "4 Dec 2026, 7:31 pm" [ref=f4e634]
+                  - cell "STRATEGY" [ref=f4e635]
+                  - cell [ref=f4e636]:
+                    - strong [ref=f4e637]: —
+                  - cell "STRATEGY_ACTIVATED" [ref=f4e638]
+                  - cell "—" [ref=f4e639]
+                  - cell "—" [ref=f4e641]
+                  - cell "—" [ref=f4e642]
+                  - cell "INFO" [ref=f4e643]
+                  - cell "—" [ref=f4e644]
+                  - cell "PAPER" [ref=f4e645]
+                  - cell [ref=f4e646]:
+                    - button "Inspect" [ref=f4e648] [cursor=pointer]
+                - row [ref=f4e649]:
+                  - cell "4 Dec 2026, 7:31 pm" [ref=f4e650]
+                  - cell "STRATEGY" [ref=f4e651]
+                  - cell [ref=f4e652]:
+                    - strong [ref=f4e653]: —
+                  - cell "STRATEGY_STOPPED" [ref=f4e654]
+                  - cell "—" [ref=f4e655]
+                  - cell "—" [ref=f4e657]
+                  - cell "—" [ref=f4e658]
+                  - cell "INFO" [ref=f4e659]
+                  - cell "—" [ref=f4e660]
+                  - cell "PAPER" [ref=f4e661]
+                  - cell [ref=f4e662]:
+                    - button "Inspect" [ref=f4e664] [cursor=pointer]
+                - row [ref=f4e665]:
+                  - cell "4 Dec 2026, 7:31 pm" [ref=f4e666]
+                  - cell "STRATEGY" [ref=f4e667]
+                  - cell [ref=f4e668]:
+                    - strong [ref=f4e669]: —
+                  - cell "STRATEGY_ACTIVATED" [ref=f4e670]
+                  - cell "—" [ref=f4e671]
+                  - cell "—" [ref=f4e673]
+                  - cell "—" [ref=f4e674]
+                  - cell "INFO" [ref=f4e675]
+                  - cell "—" [ref=f4e676]
+                  - cell "PAPER" [ref=f4e677]
+                  - cell [ref=f4e678]:
+                    - button "Inspect" [ref=f4e680] [cursor=pointer]
+                - row [ref=f4e681]:
+                  - cell "4 Dec 2026, 7:31 pm" [ref=f4e682]
+                  - cell "STRATEGY" [ref=f4e683]
+                  - cell [ref=f4e684]:
+                    - strong [ref=f4e685]: —
+                  - cell "STRATEGY_PAUSED" [ref=f4e686]
+                  - cell "—" [ref=f4e687]
+                  - cell "—" [ref=f4e689]
+                  - cell "—" [ref=f4e690]
+                  - cell "INFO" [ref=f4e691]
+                  - cell "—" [ref=f4e692]
+                  - cell "PAPER" [ref=f4e693]
+                  - cell [ref=f4e694]:
+                    - button "Inspect" [ref=f4e696] [cursor=pointer]
+                - row [ref=f4e697]:
+                  - cell "4 Dec 2026, 7:30 pm" [ref=f4e698]
+                  - cell "STRATEGY" [ref=f4e699]
+                  - cell [ref=f4e700]:
+                    - strong [ref=f4e701]: —
+                  - cell "STRATEGY_ACTIVATED" [ref=f4e702]
+                  - cell "—" [ref=f4e703]
+                  - cell "—" [ref=f4e705]
+                  - cell "—" [ref=f4e706]
+                  - cell "INFO" [ref=f4e707]
+                  - cell "—" [ref=f4e708]
+                  - cell "PAPER" [ref=f4e709]
+                  - cell [ref=f4e710]:
+                    - button "Inspect" [ref=f4e712] [cursor=pointer]
+                - row [ref=f4e713]:
+                  - cell "4 Dec 2026, 5:33 pm" [ref=f4e714]
+                  - cell "BACKTEST" [ref=f4e715]
+                  - cell [ref=f4e716]:
+                    - strong [ref=f4e717]: —
+                  - cell "BACKTEST_COMPLETED" [ref=f4e718]
+                  - cell "—" [ref=f4e719]
+                  - cell "—" [ref=f4e721]
+                  - cell "—" [ref=f4e722]
+                  - cell "INFO" [ref=f4e723]
+                  - cell "—" [ref=f4e724]
+                  - cell "PAPER" [ref=f4e725]
+                  - cell [ref=f4e726]:
+                    - button "Inspect" [ref=f4e728] [cursor=pointer]
+                - row [ref=f4e729]:
+                  - cell "4 Dec 2026, 5:33 pm" [ref=f4e730]
+                  - cell "STRATEGY" [ref=f4e731]
+                  - cell [ref=f4e732]:
+                    - strong [ref=f4e733]: —
+                  - cell "STRATEGY_CREATED" [ref=f4e734]
+                  - cell "—" [ref=f4e735]
+                  - cell "—" [ref=f4e737]
+                  - cell "—" [ref=f4e738]
+                  - cell "INFO" [ref=f4e739]
+                  - cell "—" [ref=f4e740]
+                  - cell "PAPER" [ref=f4e741]
+                  - cell [ref=f4e742]:
+                    - button "Inspect" [ref=f4e744] [cursor=pointer]
+                - row [ref=f4e745]:
+                  - cell "4 Dec 2026, 4:41 pm" [ref=f4e746]
+                  - cell "STRATEGY" [ref=f4e747]
+                  - cell [ref=f4e748]:
+                    - strong [ref=f4e749]: —
+                  - cell "STRATEGY_STOPPED" [ref=f4e750]
+                  - cell "—" [ref=f4e751]
+                  - cell "—" [ref=f4e753]
+                  - cell "—" [ref=f4e754]
+                  - cell "INFO" [ref=f4e755]
+                  - cell "—" [ref=f4e756]
+                  - cell "PAPER" [ref=f4e757]
+                  - cell [ref=f4e758]:
+                    - button "Inspect" [ref=f4e760] [cursor=pointer]
+      - contentinfo [ref=f4e761]:
+        - generic [ref=f4e762]: MarketLens · evidence-first Indian equity research & algo workstation
+        - generic [ref=f4e763]: Not investment advice. Market data may be delayed — check every source label.
+        - generic [ref=f4e764]:
+          - text: Designed & developed by
+          - link "natesh.online" [ref=f4e765] [cursor=pointer]:
+            - /url: https://natesh.online

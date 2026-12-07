@@ -57,9 +57,9 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form className="card auth-card" onSubmit={handleSubmit} noValidate>
+        <form className="card auth-card" data-testid="login-form" onSubmit={handleSubmit} noValidate>
           {error && (
-            <div className="error" role="alert">
+            <div className="error" role="alert" data-testid="login-error">
               {error}
             </div>
           )}

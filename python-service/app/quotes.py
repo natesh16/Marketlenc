@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import os
-import time
-import threading
-import requests
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -13,46 +10,11 @@ from providers.free_research_sources import fetch_monitoring_news
 from providers.fundamental_engine import analyze_fundamentals
 from providers.india_news import fetch_india_news_sections
 from providers.market_clock import describe as market_describe, market_state
+from providers.stock_directory import search_indian_stocks
+from providers.nse_suite import get_nse_market_intelligence, get_nse_stock_analytics
 from providers.translator import translate_texts
 
 router = APIRouter(prefix="/internal", tags=["market-data"])
-
-_SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
-_SEARCH_LOCK = threading.Lock()
-_STOCK_DIRECTORY = [
-    {"symbol": "ITC", "name": "ITC Limited", "exchange": "NSE", "sector": "Consumer Staples"},
-    {"symbol": "TCS", "name": "Tata Consultancy Services Limited", "exchange": "NSE", "sector": "Information Technology"},
-    {"symbol": "INFY", "name": "Infosys Limited", "exchange": "NSE", "sector": "Information Technology"},
-    {"symbol": "RELIANCE", "name": "Reliance Industries Limited", "exchange": "NSE", "sector": "Energy & Telecom"},
-    {"symbol": "HDFCBANK", "name": "HDFC Bank Limited", "exchange": "NSE", "sector": "Banking & Finance"},
-    {"symbol": "ICICIBANK", "name": "ICICI Bank Limited", "exchange": "NSE", "sector": "Banking & Finance"},
-    {"symbol": "SBIN", "name": "State Bank of India", "exchange": "NSE", "sector": "Banking & Finance"},
-    {"symbol": "BHARTIARTL", "name": "Bharti Airtel Limited", "exchange": "NSE", "sector": "Telecom"},
-    {"symbol": "LT", "name": "Larsen & Toubro Limited", "exchange": "NSE", "sector": "Infrastructure & Engineering"},
-    {"symbol": "HINDUNILVR", "name": "Hindustan Unilever Limited", "exchange": "NSE", "sector": "Consumer Staples"},
-    {"symbol": "KOTAKBANK", "name": "Kotak Mahindra Bank Limited", "exchange": "NSE", "sector": "Banking & Finance"},
-    {"symbol": "AXISBANK", "name": "Axis Bank Limited", "exchange": "NSE", "sector": "Banking & Finance"},
-    {"symbol": "BAJFINANCE", "name": "Bajaj Finance Limited", "exchange": "NSE", "sector": "Financial Services"},
-    {"symbol": "MARUTI", "name": "Maruti Suzuki India Limited", "exchange": "NSE", "sector": "Automobiles"},
-    {"symbol": "TATAMOTORS", "name": "Tata Motors Limited", "exchange": "NSE", "sector": "Automobiles"},
-    {"symbol": "TATASTEEL", "name": "Tata Steel Limited", "exchange": "NSE", "sector": "Metals & Mining"},
-    {"symbol": "SUNPHARMA", "name": "Sun Pharmaceutical Industries Limited", "exchange": "NSE", "sector": "Healthcare & Pharma"},
-    {"symbol": "TITAN", "name": "Titan Company Limited", "exchange": "NSE", "sector": "Consumer Discretionary"},
-    {"symbol": "ASIANPAINT", "name": "Asian Paints Limited", "exchange": "NSE", "sector": "Materials"},
-    {"symbol": "WIPRO", "name": "Wipro Limited", "exchange": "NSE", "sector": "Information Technology"},
-    {"symbol": "HCLTECH", "name": "HCL Technologies Limited", "exchange": "NSE", "sector": "Information Technology"},
-    {"symbol": "NTPC", "name": "NTPC Limited", "exchange": "NSE", "sector": "Utilities"},
-    {"symbol": "POWERGRID", "name": "Power Grid Corporation of India Limited", "exchange": "NSE", "sector": "Utilities"},
-    {"symbol": "ONGC", "name": "Oil and Natural Gas Corporation Limited", "exchange": "NSE", "sector": "Energy"},
-    {"symbol": "COALINDIA", "name": "Coal India Limited", "exchange": "NSE", "sector": "Metals & Mining"},
-    {"symbol": "ADANIENT", "name": "Adani Enterprises Limited", "exchange": "NSE", "sector": "Conglomerate"},
-    {"symbol": "ADANIPORTS", "name": "Adani Ports and Special Economic Zone Limited", "exchange": "NSE", "sector": "Infrastructure"},
-    {"symbol": "ULTRACEMCO", "name": "UltraTech Cement Limited", "exchange": "NSE", "sector": "Materials"},
-    {"symbol": "NESTLEIND", "name": "Nestle India Limited", "exchange": "NSE", "sector": "Consumer Staples"},
-    {"symbol": "JSWSTEEL", "name": "JSW Steel Limited", "exchange": "NSE", "sector": "Metals & Mining"},
-    {"symbol": "ZOMATO", "name": "Eternal Limited (Zomato)", "exchange": "NSE", "sector": "Consumer Tech"},
-    {"symbol": "DMART", "name": "Avenue Supermarts Limited", "exchange": "NSE", "sector": "Retail"},
-]
 
 
 def _verify(token: str | None):
@@ -78,6 +40,30 @@ def india_overview(
         return quotes.get_india_overview(force=refresh)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"India overview provider failed: {str(exc)[:200]}") from exc
+
+
+@router.get("/market/nse-intelligence")
+def nse_intelligence(
+    refresh: bool = Query(default=False),
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return get_nse_market_intelligence(force=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"NSE intelligence provider failed: {str(exc)[:200]}") from exc
+
+
+@router.get("/market/nse-stock/{symbol}")
+def nse_stock_analytics(
+    symbol: str,
+    x_service_token: str | None = Header(default=None),
+):
+    _verify(x_service_token)
+    try:
+        return get_nse_stock_analytics(symbol)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"NSE stock analytics failed: {str(exc)[:200]}") from exc
 
 
 @router.get("/quotes")
@@ -180,61 +166,11 @@ def symbol_news(
 @router.get("/search")
 def search_stocks(
     q: str = Query(default=""),
+    limit: int = Query(default=20, ge=1, le=40),
     x_service_token: str | None = Header(default=None),
 ):
     _verify(x_service_token)
-    term = q.strip()
-    if not term:
-        return {"results": _STOCK_DIRECTORY[:10]}
-
-    lower = term.lower()
-    local_matches = [
-        item
-        for item in _STOCK_DIRECTORY
-        if lower in item["symbol"].lower()
-        or lower in item["name"].lower()
-        or lower in item["sector"].lower()
-    ]
-
-    with _SEARCH_LOCK:
-        cached = _SEARCH_CACHE.get(lower)
-        if cached and time.time() - cached[0] < 600:
-            return {"results": cached[1]}
-
-    seen = {item["symbol"] for item in local_matches}
-    merged = list(local_matches)
-    if len(term) >= 2:
-        try:
-            resp = requests.get(
-                "https://query2.finance.yahoo.com/v1/finance/search",
-                params={"q": term, "quotesCount": 12, "newsCount": 0},
-                headers={"User-Agent": "MarketLensResearch/14.0"},
-                timeout=3.5,
-            )
-            if resp.ok:
-                for row in resp.json().get("quotes", []):
-                    raw_sym = str(row.get("symbol") or "").upper()
-                    if not raw_sym.endswith((".NS", ".BO")):
-                        continue
-                    base = raw_sym.rsplit(".", 1)[0]
-                    if not base or base in seen:
-                        continue
-                    seen.add(base)
-                    merged.append(
-                        {
-                            "symbol": base,
-                            "name": str(row.get("longname") or row.get("shortname") or base),
-                            "exchange": "BSE" if raw_sym.endswith(".BO") else "NSE",
-                            "sector": str(row.get("sectorDisp") or row.get("industryDisp") or row.get("quoteType") or "Equity"),
-                        }
-                    )
-        except Exception:
-            pass
-
-    results = merged[:10]
-    with _SEARCH_LOCK:
-        _SEARCH_CACHE[lower] = (time.time(), results)
-    return {"results": results}
+    return {"results": search_indian_stocks(q, limit=limit)}
 
 
 @router.get("/fundamental/{symbol}")

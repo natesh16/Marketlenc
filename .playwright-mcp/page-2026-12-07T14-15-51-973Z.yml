@@ -1,0 +1,270 @@
+- generic [ref=f3e2]:
+  - button "Change background image" [ref=f3e4] [cursor=pointer]:
+    - generic [ref=f3e9]: Background
+  - generic [ref=f3e14]:
+    - complementary [ref=f3e15]:
+      - generic [ref=f3e16]:
+        - link "MarketLens home" [ref=f3e17] [cursor=pointer]:
+          - /url: /
+          - generic [ref=f3e22]: MarketLens
+        - button "Collapse sidebar" [ref=f3e23] [cursor=pointer]
+      - navigation "Primary navigation" [ref=f3e25]:
+        - generic [ref=f3e26]:
+          - generic [ref=f3e27]: Market
+          - link "Overview" [ref=f3e28] [cursor=pointer]:
+            - /url: /
+          - link "Market Watch" [ref=f3e36] [cursor=pointer]:
+            - /url: /watchlist
+          - link "Charts" [ref=f3e42] [cursor=pointer]:
+            - /url: /charts
+          - link "Fundamentals" [ref=f3e48] [cursor=pointer]:
+            - /url: /fundamental
+          - link "Research" [ref=f3e55] [cursor=pointer]:
+            - /url: /research
+          - link "Signals" [ref=f3e60] [cursor=pointer]:
+            - /url: /signals
+          - link "In Play" [ref=f3e68] [cursor=pointer]:
+            - /url: /in-play
+          - link "News" [ref=f3e73] [cursor=pointer]:
+            - /url: /news
+          - link "Gold Intelligence" [ref=f3e80] [cursor=pointer]:
+            - /url: /gold
+          - link "Alerts" [ref=f3e86] [cursor=pointer]:
+            - /url: /alerts
+        - generic [ref=f3e92]:
+          - generic [ref=f3e93]: Algo Trading
+          - link "Algo Dashboard" [ref=f3e94] [cursor=pointer]:
+            - /url: /algo-trading
+          - link "Strategy Builder" [ref=f3e100] [cursor=pointer]:
+            - /url: /algo-trading/strategy-builder
+          - link "Strategy Library" [ref=f3e107] [cursor=pointer]:
+            - /url: /algo-trading/strategies
+          - link "Backtesting" [ref=f3e113] [cursor=pointer]:
+            - /url: /algo-trading?tab=backtest
+          - link "Paper Trading" [ref=f3e121] [cursor=pointer]:
+            - /url: /algo-trading?tab=paper
+          - link "Algo History" [ref=f3e127] [cursor=pointer]:
+            - /url: /algo-trading/history
+          - link "Risk Management" [ref=f3e133] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk
+        - generic [ref=f3e139]:
+          - generic [ref=f3e140]: Account
+          - link "Broker Connection" [ref=f3e141] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk&broker=1
+          - button "Settings" [ref=f3e147] [cursor=pointer]
+          - button "Profile" [ref=f3e153] [cursor=pointer]
+      - generic [ref=f3e159]:
+        - 'generic "Market: Market Closed" [ref=f3e160]':
+          - generic [ref=f3e162]:
+            - strong [ref=f3e163]: Market Closed
+            - generic [ref=f3e164]: 07:45:36 pm IST · Live
+        - 'generic "Zerodha Kite: DISCONNECTED" [ref=f3e165]':
+          - generic [ref=f3e167]:
+            - strong [ref=f3e168]: Zerodha Kite
+            - generic [ref=f3e169]: DISCONNECTED
+        - generic [ref=f3e170]:
+          - generic "Signed in as marketlenc@5553" [ref=f3e171]: marketlenc@5553
+          - button "Sign out" [ref=f3e172] [cursor=pointer]
+    - generic [ref=f3e173]:
+      - main [ref=f3e174]:
+        - generic [ref=f3e175]:
+          - generic [ref=f3e176]:
+            - generic [ref=f3e177]:
+              - generic [ref=f3e178]: MarketLens terminal
+              - generic [ref=f3e179]:
+                - strong [ref=f3e181]: Market closed
+                - generic [ref=f3e182]: Upstox API
+            - generic [ref=f3e183]:
+              - textbox "Global stock search" [ref=f3e185]:
+                - /placeholder: Search stocks, companies, or symbols...
+              - paragraph [ref=f3e186]: NSE · BSE instruments · latest available price · Enter opens the chart
+            - generic "Current time in India" [ref=f3e187]:
+              - generic [ref=f3e188]:
+                - strong [ref=f3e189]: 07:45:51
+                - generic [ref=f3e190]: PM
+              - generic [ref=f3e191]: Monday
+              - generic [ref=f3e192]: 07 December 2026
+              - generic [ref=f3e193]: IST — India
+          - generic [ref=f3e196]:
+            - button "Collapse panels" [expanded] [ref=f3e197] [cursor=pointer]
+            - generic [ref=f3e198]: Panels synced 0s ago
+            - button "Refresh panels" [ref=f3e199] [cursor=pointer]
+          - generic [ref=f3e200]:
+            - generic [ref=f3e201]:
+              - region "Market News" [ref=f3e202]:
+                - generic [ref=f3e203]:
+                  - heading "Market News" [level=2] [ref=f3e206]
+                  - button "Refresh market news" [ref=f3e208] [cursor=pointer]
+                - generic [ref=f3e211]:
+                  - article [ref=f3e212]:
+                    - 'link "Decline in Christian population in State a matter of concern: Catholic Church" [ref=f3e213] [cursor=pointer]':
+                      - /url: https://www.thehindu.com/news/national/kerala/decline-in-christian-population-in-state-a-matter-of-concern-catholic-church/article71787402.ece
+                    - generic [ref=f3e214]:
+                      - generic [ref=f3e215]: National
+                      - generic [ref=f3e216]: The Hindu
+                      - time [ref=f3e217]: 10m ago
+                  - article [ref=f3e218]:
+                    - link "Residents block highway, demand re-asphalting of Napoklu-Bhagamandala road" [ref=f3e219] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/karnataka/residents-block-highway-demand-re-asphalting-of-napoklu-bhagamandala-road/article71786950.ece
+                    - generic [ref=f3e220]:
+                      - generic [ref=f3e221]: National
+                      - generic [ref=f3e222]: The Hindu
+                      - time [ref=f3e223]: 10m ago
+                  - article [ref=f3e224]:
+                    - link "Govt preparing SOPs to secure official data on laptops retained by officers" [ref=f3e225] [cursor=pointer]:
+                      - /url: https://www.livemint.com/news/india/govt-home-ministry-preparing-sops-secure-officers-laptops-sensitive-data-sanitize-procedures-11796641269894.html
+                    - generic [ref=f3e226]:
+                      - generic [ref=f3e227]: National
+                      - generic [ref=f3e228]: Mint
+                      - time [ref=f3e229]: 11m ago
+                  - article [ref=f3e230]:
+                    - link "NCP(SP) national spokesperson Anish Gawande quits party" [ref=f3e231] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/maharashtra/anish-gawande-quits-ncp-sp-resigns-as-national-spokesperson/article71787424.ece
+                    - generic [ref=f3e232]:
+                      - generic [ref=f3e233]: National
+                      - generic [ref=f3e234]: The Hindu
+                      - time [ref=f3e235]: 11m ago
+                  - article [ref=f3e236]:
+                    - link "Collector orders sweeping restrictions to regulate activities on Kozhikode beaches" [ref=f3e237] [cursor=pointer]:
+                      - /url: https://www.thehindu.com/news/national/kerala/collector-orders-sweeping-restrictions-to-regulate-activities-on-kozhikode-beaches/article71787240.ece
+                    - generic [ref=f3e238]:
+                      - generic [ref=f3e239]: National
+                      - generic [ref=f3e240]: The Hindu
+                      - time [ref=f3e241]: 12m ago
+                - generic [ref=f3e242]:
+                  - generic [ref=f3e243]: Latest five headlines
+                  - link "News desk →" [ref=f3e244] [cursor=pointer]:
+                    - /url: /news
+              - region "Paper Trading" [ref=f3e245]:
+                - generic [ref=f3e246]:
+                  - heading "Paper Trading" [level=2] [ref=f3e249]
+                  - generic [ref=f3e250]: Simulated
+                - generic [ref=f3e251]:
+                  - generic [ref=f3e252]:
+                    - generic [ref=f3e253]: Virtual balance
+                    - strong [ref=f3e254]: ₹4,99,993.30
+                    - generic [ref=f3e255]: Available ₹4,86,577.30 · Invested ₹13,422.70
+                  - generic [ref=f3e256]:
+                    - generic [ref=f3e257]:
+                      - generic [ref=f3e258]: Today's P&L
+                      - strong [ref=f3e259]: ₹-6.70
+                      - generic [ref=f3e260]: "-0.00%"
+                    - generic [ref=f3e261]:
+                      - generic [ref=f3e262]: Open positions
+                      - strong [ref=f3e263]: "2"
+                      - generic [ref=f3e264]: 0 closed
+                  - generic [ref=f3e265]:
+                    - generic [ref=f3e266]: Paper account only · no live broker orders
+                    - link "Open desk →" [ref=f3e267] [cursor=pointer]:
+                      - /url: /algo-trading?tab=paper
+            - generic [ref=f3e268]:
+              - region "Watchlist" [ref=f3e269]:
+                - generic [ref=f3e270]:
+                  - generic [ref=f3e271]:
+                    - heading "Watchlist" [level=2] [ref=f3e273]
+                    - generic [ref=f3e274]: Idle
+                  - generic [ref=f3e276]:
+                    - button "Refresh watchlist and live quotes" [ref=f3e277] [cursor=pointer]
+                    - button "View all" [ref=f3e280] [cursor=pointer]
+                - generic [ref=f3e281]:
+                  - strong [ref=f3e282]: Your watchlist is empty
+                  - paragraph [ref=f3e283]: Add NSE or BSE symbols to stream prices, changes, and alerts.
+                  - button "Add symbols" [ref=f3e284] [cursor=pointer]
+              - region "Strategy Performance" [ref=f3e285]:
+                - generic [ref=f3e286]:
+                  - heading "Strategy Performance" [level=2] [ref=f3e289]
+                  - generic [ref=f3e290]: Paper
+                - generic [ref=f3e291]:
+                  - generic [ref=f3e292]:
+                    - generic [ref=f3e293]:
+                      - generic [ref=f3e294]: Combined simulated P&L
+                      - strong [ref=f3e295]: ₹-6.70
+                      - generic [ref=f3e296]: Realized ₹0.00 · Open ₹-6.70
+                    - generic [ref=f3e297]: No trade history
+                  - generic [ref=f3e298]:
+                    - generic [ref=f3e299]:
+                      - generic [ref=f3e300]: Active strategies
+                      - strong [ref=f3e301]: "2"
+                      - generic [ref=f3e302]: 4 total
+                    - generic [ref=f3e303]:
+                      - generic [ref=f3e304]: Running paper
+                      - strong [ref=f3e305]: "2"
+                      - generic [ref=f3e306]: 3 paper configured
+                    - generic [ref=f3e307]:
+                      - generic [ref=f3e308]: Win rate
+                      - strong [ref=f3e309]: 0.0%
+                      - generic [ref=f3e310]: Closed paper trades
+                    - generic [ref=f3e311]:
+                      - generic [ref=f3e312]: Completed trades
+                      - strong [ref=f3e313]: "0"
+                      - generic [ref=f3e314]: 2 open
+                  - generic [ref=f3e315]:
+                    - generic [ref=f3e316]: Paper strategies only · simulated performance
+                    - link "Algo desk →" [ref=f3e317] [cursor=pointer]:
+                      - /url: /algo-trading
+              - region "NSE Market Pulse" [ref=f3e318]:
+                - generic [ref=f3e319]:
+                  - generic [ref=f3e320]:
+                    - heading "NSE Market Pulse" [level=2] [ref=f3e322]
+                    - generic [ref=f3e323]: jugaad-data · nsefin · nsepython
+                  - generic [ref=f3e324]:
+                    - generic [ref=f3e325]:
+                      - generic [ref=f3e326]: ▲ 42
+                      - text: /
+                      - generic [ref=f3e327]: ▼ 8
+                    - button "Refresh NSE intelligence" [ref=f3e328] [cursor=pointer]
+                - generic [ref=f3e331]:
+                  - button "Top Gainers" [ref=f3e332] [cursor=pointer]
+                  - button "Top Losers" [ref=f3e333] [cursor=pointer]
+                  - button "Most Active" [ref=f3e334] [cursor=pointer]
+                  - button "Sectors" [ref=f3e335] [cursor=pointer]
+                  - button "FII / DII" [ref=f3e336] [cursor=pointer]
+                - table [ref=f3e338]:
+                  - rowgroup [ref=f3e339]:
+                    - row [ref=f3e340]:
+                      - columnheader "Symbol" [ref=f3e341]
+                      - columnheader "LTP" [ref=f3e342]
+                      - columnheader "Change" [ref=f3e343]
+                  - rowgroup [ref=f3e344]:
+                    - row [ref=f3e345]:
+                      - cell [ref=f3e346]:
+                        - link [ref=f3e347] [cursor=pointer]:
+                          - /url: /charts/GAIL
+                          - strong [ref=f3e348]: GAIL
+                      - cell "₹196.75" [ref=f3e349]
+                      - cell "+2.32%" [ref=f3e350]
+                    - row [ref=f3e351]:
+                      - cell [ref=f3e352]:
+                        - link [ref=f3e353] [cursor=pointer]:
+                          - /url: /charts/ACUTAAS
+                          - strong [ref=f3e354]: ACUTAAS
+                      - cell "₹4,265.40" [ref=f3e355]
+                      - cell "+2.05%" [ref=f3e356]
+                    - row [ref=f3e357]:
+                      - cell [ref=f3e358]:
+                        - link [ref=f3e359] [cursor=pointer]:
+                          - /url: /charts/MUTHOOTFIN
+                          - strong [ref=f3e360]: MUTHOOTFIN
+                      - cell "₹2,523.90" [ref=f3e361]
+                      - cell "+1.56%" [ref=f3e362]
+                    - row [ref=f3e363]:
+                      - cell [ref=f3e364]:
+                        - link [ref=f3e365] [cursor=pointer]:
+                          - /url: /charts/ANGELONE
+                          - strong [ref=f3e366]: ANGELONE
+                      - cell "₹395.00" [ref=f3e367]
+                      - cell "+1.43%" [ref=f3e368]
+                    - row [ref=f3e369]:
+                      - cell [ref=f3e370]:
+                        - link [ref=f3e371] [cursor=pointer]:
+                          - /url: /charts/HINDZINC
+                          - strong [ref=f3e372]: HINDZINC
+                      - cell "₹545.00" [ref=f3e373]
+                      - cell "+1.28%" [ref=f3e374]
+      - contentinfo [ref=f3e375]:
+        - generic [ref=f3e376]: MarketLens · evidence-first Indian equity research & algo workstation
+        - generic [ref=f3e377]: Not investment advice. Market data may be delayed — check every source label.
+        - generic [ref=f3e378]:
+          - text: Designed & developed by
+          - link "natesh.online" [ref=f3e379] [cursor=pointer]:
+            - /url: https://natesh.online

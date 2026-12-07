@@ -247,6 +247,14 @@ export default function FundamentalPage() {
   const navigate = useNavigate();
   const [input, setInput] = useState(routeSymbol?.toUpperCase() ?? 'ITC');
   const [data, setData] = useState<FundamentalPayload | null>(null);
+  const [nseAnalytics, setNseAnalytics] = useState<{
+    available: boolean;
+    avg_delivery_pct?: number | null;
+    latest_delivery_pct?: number | null;
+    live_quote?: { vwap?: number | null; pe_ratio?: number | null; sector_pe?: number | null } | null;
+    delivery_history?: Array<{ date: string; close: number | null; traded_qty: number | null; delivery_pct: number | null }>;
+    sources?: string[];
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { modal, open, close } = useModal();
@@ -257,10 +265,14 @@ export default function FundamentalPage() {
     setLoading(true);
     setError('');
     try {
-      const payload = await api.get<FundamentalPayload>(
-        `/fundamental/${encodeURIComponent(clean)}${refresh ? '?refresh=true' : ''}`,
-      );
+      const [payload, nseRes] = await Promise.all([
+        api.get<FundamentalPayload>(
+          `/fundamental/${encodeURIComponent(clean)}${refresh ? '?refresh=true' : ''}`,
+        ),
+        api.get<NonNullable<typeof nseAnalytics>>(`/market/nse-stock/${encodeURIComponent(clean)}`).catch(() => null),
+      ]);
       setData(payload);
+      setNseAnalytics(nseRes);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load fundamental analysis');
       setData(null);
@@ -651,6 +663,63 @@ export default function FundamentalPage() {
               <h2>Sector Peers</h2>
               <p className="muted">Peer company profiles and sector context returned by Upstox.</p>
               <DataTable rows={data.competitors ?? []} onOpen={open} empty="No peer data returned." />
+            </section>
+          )}
+
+          {nseAnalytics?.available && (
+            <section className="card">
+              <div className="section-head">
+                <div>
+                  <h2>NSE Delivery &amp; Exchange Depth ({nseAnalytics.sources?.join(' · ') || 'NSE'})</h2>
+                  <p className="muted">
+                    Deliverable quantity %, VWAP, and exchange P/E sourced from NSE via nselib &amp; jugaad-data.
+                  </p>
+                </div>
+              </div>
+              <div className="algo-kpi-grid" style={{ marginTop: 0 }}>
+                <div className="planner-metric">
+                  <small>Latest Delivery %</small>
+                  <strong>{nseAnalytics.latest_delivery_pct != null ? `${nseAnalytics.latest_delivery_pct}%` : '—'}</strong>
+                </div>
+                <div className="planner-metric">
+                  <small>1M Avg Delivery %</small>
+                  <strong>{nseAnalytics.avg_delivery_pct != null ? `${nseAnalytics.avg_delivery_pct}%` : '—'}</strong>
+                </div>
+                <div className="planner-metric">
+                  <small>NSE Session VWAP</small>
+                  <strong className="mono">{nseAnalytics.live_quote?.vwap != null ? money(nseAnalytics.live_quote.vwap) : '—'}</strong>
+                </div>
+                <div className="planner-metric">
+                  <small>Symbol / Sector P/E</small>
+                  <strong className="mono">
+                    {nseAnalytics.live_quote?.pe_ratio ?? '—'} / {nseAnalytics.live_quote?.sector_pe ?? '—'}
+                  </strong>
+                </div>
+              </div>
+              {(nseAnalytics.delivery_history?.length ?? 0) > 0 && (
+                <div className="table-wrap" style={{ marginTop: 12 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th className="num-col">Close</th>
+                        <th className="num-col">Traded Qty</th>
+                        <th className="num-col">Delivery %</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(nseAnalytics.delivery_history ?? []).slice(-6).reverse().map((row) => (
+                        <tr key={row.date}>
+                          <td className="mono">{row.date}</td>
+                          <td className="num-col mono">{row.close != null ? money(row.close) : '—'}</td>
+                          <td className="num-col mono">{row.traded_qty != null ? compactNumber(row.traded_qty) : '—'}</td>
+                          <td className="num-col mono">{row.delivery_pct != null ? `${row.delivery_pct}%` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           )}
 

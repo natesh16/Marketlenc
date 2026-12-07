@@ -1,0 +1,6 @@
+- generic [ref=e2]:
+  - button "Change background image" [ref=e4] [cursor=pointer]:
+    - generic [ref=e9]: Background
+  - generic [ref=e11]:
+    - generic [ref=e12]: MarketLens
+    - paragraph [ref=e13]: Verifying your session…

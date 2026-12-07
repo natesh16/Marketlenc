@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useMemo } from 'react';
 
 export type TradingViewExchange = 'BSE' | 'NSE' | 'MCX';
 
@@ -46,26 +46,11 @@ export default function TradingViewChart({
   interval = '5m',
   height = 460,
 }: TradingViewChartProps) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
   const tvSymbol = toTradingViewSymbol(symbol, exchange);
   const tvInterval = toTradingViewInterval(interval);
 
-  useEffect(() => {
-    const container = hostRef.current;
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    const widgetDiv = document.createElement('div');
-    widgetDiv.className = 'tradingview-widget-container__widget';
-    widgetDiv.style.width = '100%';
-    widgetDiv.style.height = '100%';
-
-    const script = document.createElement('script');
-    script.type = 'text/javascript';
-    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-    script.async = true;
-    script.text = JSON.stringify({
+  const srcDoc = useMemo(() => {
+    const config = JSON.stringify({
       autosize: true,
       symbol: tvSymbol,
       interval: tvInterval,
@@ -88,18 +73,32 @@ export default function TradingViewChart({
       studies: ['STD;VWAP', 'STD;RSI', 'STD;MACD'],
       support_host: 'https://www.tradingview.com',
     });
-
-    container.appendChild(widgetDiv);
-    container.appendChild(script);
-
-    return () => {
-      container.innerHTML = '';
-    };
+    return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <base target="_blank" />
+    <style>
+      html, body { margin: 0; padding: 0; height: 100%; background: #0D151D; color-scheme: dark; }
+      .tradingview-widget-container, .tradingview-widget-container__widget { width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <div class="tradingview-widget-container">
+      <div class="tradingview-widget-container__widget"></div>
+      <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>${config}<\/script>
+    </div>
+  </body>
+</html>`;
   }, [tvSymbol, tvInterval]);
 
   return (
     <div className="tv-chart-shell" style={{ height }}>
-      <div ref={hostRef} className="tradingview-widget-container" style={{ width: '100%', height: '100%' }} />
+      <iframe
+        title={`TradingView chart ${tvSymbol}`}
+        srcDoc={srcDoc}
+        style={{ width: '100%', height: '100%', border: 0, display: 'block' }}
+      />
     </div>
   );
 }

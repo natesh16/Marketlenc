@@ -1860,7 +1860,7 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--blue)
 .gold-technical-card .gold-quote-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .gold-news-alert-grid { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(310px,.85fr); align-items: start; gap: 14px; }
 .gold-event-list { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
-.gold-event-item { display: grid; grid-template-columns: 56px minmax(0,1fr) 22px; align-items: start; gap: 8px; padding: 9px; border: 1px solid var(--glass-border); border-radius: 9px; background: rgba(255,255,255,.025); }
+.gold-event-item { display: grid; grid-template-columns: 56px minmax(0,1fr) auto; align-items: start; gap: 8px; padding: 9px; border: 1px solid var(--glass-border); border-radius: 9px; background: rgba(255,255,255,.025); }
 .gold-event-impact { padding: 2px 5px; border: 1px solid var(--glass-border); border-radius: 999px; text-align: center; font-size: 9px; text-transform: uppercase; }
 .gold-event-item > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gold-event-item strong { font-size: 11px; }

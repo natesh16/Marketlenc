@@ -1,0 +1,30 @@
+{
+  "name": "marketlens",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "MarketLens is a full-stack Indian equity research, charting, and monitoring platform for **NSE & BSE** stocks and indices (`NIFTY 50`, `SENSEX`, `NIFTY BANK`, `NIFTY IT`, `INDIA VIX`, and listed equities). It combines **TradingView API charting & tools**, **real-time SSE quote streaming**, **deterministic fundamental & intraday analytics**, **XBRL/shareholding filing parsers**, **multi-agent AI research**, **categorized Indian market news**, and **auditable price/RSI/news alerts**.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:e2e": "playwright test",
+    "extract:nse-pulse": "node scripts/extract-nse-pulse.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/natesh16/Marketlenc.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/natesh16/Marketlenc/issues"
+  },
+  "homepage": "https://github.com/natesh16/Marketlenc#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

@@ -8,14 +8,19 @@ import { tryNormalizeSymbol, normalizeSymbol } from '../../utils/symbols.js';
 import { getCandles, getMarketStatus, getQuote, getQuotes } from '../market/quoteService.js';
 import { istNow, quoteTtlMs } from '../market/marketClock.js';
 import { fetchIndiaNewsFallback } from './indiaNewsFallback.js';
-import { fetchIndiaNewsSections, fetchIndiaOverview, searchStocks, translateNewsTexts, type IndiaOverviewPayload } from '../pythonClient.js';
+import { searchStocksFallback } from './marketSearchFallback.js';
+import { fetchIndiaNewsSections, fetchIndiaOverview, fetchNseIntelligence, fetchNseStockAnalytics, searchStocks, translateNewsTexts, type IndiaOverviewPayload, type StockSearchResult } from '../pythonClient.js';
 import { openSse } from '../sse.js';
 
 const router = Router();
-const searchCache = new Map<string, { at: number; data: unknown }>();
+const searchCache = new Map<string, { at: number; data: { results: StockSearchResult[] } }>();
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const EMPTY_SEARCH_CACHE_TTL_MS = 15 * 1000;
 const indiaNewsCache = new Map<string, { at: number; data: unknown }>();
 const INDIA_NEWS_CACHE_TTL_MS = 5 * 60 * 1000;
+const nseStockCache = new Map<string, { at: number; data: unknown }>();
+let nseIntelCache: { at: number; data: Record<string, unknown> } | null = null;
+const NSE_CACHE_TTL_MS = 3 * 60 * 1000;
 const translateCache = new Map<string, { at: number; text: string }>();
 const TRANSLATE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 let indiaOverviewCache: { at: number; data: IndiaOverviewPayload } | null = null;
@@ -191,10 +196,28 @@ router.get(
     const key = q.toUpperCase();
     const now = Date.now();
     const hit = searchCache.get(key);
-    if (hit && now - hit.at < SEARCH_CACHE_TTL_MS) {
-      return res.json(hit.data);
+    if (hit) {
+      const ttl = hit.data.results.length > 0 ? SEARCH_CACHE_TTL_MS : EMPTY_SEARCH_CACHE_TTL_MS;
+      if (now - hit.at < ttl) {
+        return res.json(hit.data);
+      }
     }
-    const data = await searchStocks(q);
+
+    let data: { results: StockSearchResult[] };
+    try {
+      data = await searchStocks(q);
+      if (!data.results || (q.length >= 2 && data.results.length === 0)) {
+        const fb = await searchStocksFallback(q);
+        if (fb.results.length > 0) data = fb;
+      }
+    } catch (error) {
+      logger.warn('market_search_python_fallback', {
+        query: q,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      data = await searchStocksFallback(q);
+    }
+
     if (searchCache.size >= 200) {
       const oldestKey = searchCache.keys().next().value;
       if (oldestKey !== undefined) searchCache.delete(oldestKey);
@@ -216,6 +239,62 @@ router.get(
   asyncHandler(async (req, res) => {
     const refresh = req.query.refresh === 'true';
     res.json(await getIndiaOverviewCached(refresh));
+  }),
+);
+
+router.get(
+  '/nse-intelligence',
+  asyncHandler(async (req, res) => {
+    const refresh = req.query.refresh === 'true';
+    const now = Date.now();
+    if (!refresh && nseIntelCache && now - nseIntelCache.at < NSE_CACHE_TTL_MS) {
+      return res.json({ ...nseIntelCache.data, cache: 'server-memory' });
+    }
+    try {
+      const payload = await fetchNseIntelligence(refresh);
+      nseIntelCache = { at: Date.now(), data: payload };
+      return res.json(payload);
+    } catch (error) {
+      logger.warn('nse_intelligence_unavailable', { error: error instanceof Error ? error.message : String(error) });
+      if (nseIntelCache) {
+        return res.json({ ...nseIntelCache.data, cache: 'stale-memory' });
+      }
+      return res.json({
+        fii_dii: [],
+        gainers: [],
+        losers: [],
+        most_active: [],
+        sector_indices: [],
+        breadth: {},
+        sources: [],
+        fetched_at: new Date().toISOString(),
+        unavailable: true,
+      });
+    }
+  }),
+);
+
+router.get(
+  '/nse-stock/:symbol',
+  asyncHandler(async (req, res) => {
+    const clean = req.params.symbol.trim().toUpperCase();
+    const now = Date.now();
+    const hit = nseStockCache.get(clean);
+    if (hit && now - hit.at < 5 * 60 * 1000) {
+      return res.json(hit.data);
+    }
+    try {
+      const payload = await fetchNseStockAnalytics(clean);
+      if (nseStockCache.size >= 150) {
+        const oldest = nseStockCache.keys().next().value;
+        if (oldest !== undefined) nseStockCache.delete(oldest);
+      }
+      nseStockCache.set(clean, { at: now, data: payload });
+      return res.json(payload);
+    } catch (error) {
+      logger.warn('nse_stock_analytics_unavailable', { symbol: clean, error: error instanceof Error ? error.message : String(error) });
+      return res.json({ symbol: clean, available: false, delivery_history: [], sources: [] });
+    }
   }),
 );
 

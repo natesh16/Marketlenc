@@ -10,6 +10,7 @@ import type { AlgoOverview } from '../algo-trading/types';
 import GlobalStockSearch from './components/GlobalStockSearch';
 import MarketClock from './components/MarketClock';
 import MarketNewsPanel from './components/MarketNewsPanel';
+import NseIntelligencePanel from './components/NseIntelligencePanel';
 import PaperTradingSummary from './components/PaperTradingSummary';
 import StrategyPerformancePanel from './components/StrategyPerformancePanel';
 import WatchlistModal from './components/WatchlistModal';
@@ -165,6 +166,7 @@ export default function HomePage() {
             error={overviewError}
             onRetry={refreshAll}
           />
+          <NseIntelligencePanel />
         </div>
       </div>
 

@@ -342,7 +342,7 @@ export default function Layout() {
           </button>
         </div>
 
-        <nav className="sidebar-scroll" aria-label="Primary navigation">
+        <nav className="sidebar-scroll" aria-label="Primary navigation" data-testid="sidebar-nav">
           <div className="sidebar-group">
             {!collapsed && <div className="sidebar-group-title">Market</div>}
             {marketNav.map(renderNavItem)}
@@ -416,7 +416,7 @@ export default function Layout() {
           {user && (
             <div className="sidebar-account-row">
               {!collapsed && (
-                <span className="sidebar-user-id" title={`Signed in as ${user.loginId}`}>
+                <span className="sidebar-user-id" data-testid="sidebar-user" title={`Signed in as ${user.loginId}`}>
                   {user.loginId}
                 </span>
               )}

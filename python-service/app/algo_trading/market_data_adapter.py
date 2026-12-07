@@ -116,12 +116,30 @@ def fetch_historical_candles(
             warnings.append(f"Date-range history lookup fell back to range feed: {str(exc)[:120]}")
 
     if not candles:
-        rng = _range_for_dates(start_date, end_date, timeframe)
-        payload = quotes.get_candles(ticker, interval=timeframe, range_=rng, force=False)
-        candles = payload.get("candles") or []
-        provider = str(payload.get("provider") or provider)
-        delay_seconds = int(payload.get("delay_seconds") or 0)
-        if start_date:
+        try:
+            rng = _range_for_dates(start_date, end_date, timeframe)
+            payload = quotes.get_candles(ticker, interval=timeframe, range_=rng, force=False)
+            candles = payload.get("candles") or []
+            provider = str(payload.get("provider") or provider)
+            delay_seconds = int(payload.get("delay_seconds") or 0)
+        except Exception:
+            candles = []
+
+        if not candles and timeframe == "1d" and ticker.endswith(".NS"):
+            try:
+                from datetime import date as _date
+                from providers.nse_suite import fetch_nse_daily_candles
+
+                s_d = _date.fromisoformat(start_date[:10]) if start_date else None
+                e_d = _date.fromisoformat(end_date[:10]) if end_date else None
+                nse_res = fetch_nse_daily_candles(ticker, from_date=s_d, to_date=e_d)
+                if nse_res and nse_res[0]:
+                    candles, provider = nse_res
+                    delay_seconds = 0
+            except Exception:
+                pass
+
+        if start_date and candles:
             s_key = start_date[:10]
             e_key = (end_date or "9999-12-31")[:10]
             filtered = [bar for bar in candles if s_key <= str(bar.get("t", ""))[:10] <= e_key]

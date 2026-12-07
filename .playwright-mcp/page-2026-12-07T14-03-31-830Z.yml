@@ -1,0 +1,33 @@
+- generic [ref=e2]:
+  - button "Change background image" [ref=e4] [cursor=pointer]:
+    - generic [ref=e9]: Background
+  - generic [ref=e470]:
+    - generic [ref=e471]:
+      - generic [ref=e472]: MarketLens
+      - paragraph [ref=e473]: Secure Workspace Access
+      - heading "Sign in to MarketLens" [level=1] [ref=e474]
+      - paragraph [ref=e475]: Access live NSE/BSE watchlists, fundamental XBRL parsing, AI equity research, and price alerts.
+    - generic [ref=e476]:
+      - generic [ref=e477]:
+        - text: Login ID
+        - textbox "Login ID" [ref=e478]:
+          - /placeholder: marketlenc@5553
+          - text: marketlenc@5553
+      - generic [ref=e479]:
+        - text: Password
+        - generic [ref=e480]:
+          - textbox "Password Show password" [ref=e481]:
+            - /placeholder: Enter your password
+            - text: MarketLenc@99181
+          - button "Show password" [ref=e482] [cursor=pointer]: Show
+      - button "Sign in" [ref=e483] [cursor=pointer]
+      - generic [ref=e484]:
+        - generic [ref=e485]:
+          - text: Need login details or access? Contact
+          - link "natesh.online" [ref=e486] [cursor=pointer]:
+            - /url: https://natesh.online
+          - text: .
+        - generic [ref=e487]:
+          - text: Credentials are verified against salted
+          - code [ref=e488]: scrypt
+          - text: password hashes.

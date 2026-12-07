@@ -1,0 +1,233 @@
+- generic [ref=e2]:
+  - button "Change background image" [ref=e4] [cursor=pointer]:
+    - generic [ref=e9]: Background
+  - generic [ref=e489]:
+    - complementary [ref=e490]:
+      - generic [ref=e491]:
+        - link "MarketLens home" [ref=e492] [cursor=pointer]:
+          - /url: /
+          - generic [ref=e497]: MarketLens
+        - button "Collapse sidebar" [ref=e498] [cursor=pointer]
+      - navigation "Primary navigation" [ref=e500]:
+        - generic [ref=e501]:
+          - generic [ref=e502]: Market
+          - link "Overview" [ref=e503] [cursor=pointer]:
+            - /url: /
+          - link "Market Watch" [ref=e511] [cursor=pointer]:
+            - /url: /watchlist
+          - link "Charts" [ref=e517] [cursor=pointer]:
+            - /url: /charts
+          - link "Fundamentals" [ref=e523] [cursor=pointer]:
+            - /url: /fundamental
+          - link "Research" [ref=e530] [cursor=pointer]:
+            - /url: /research
+          - link "Signals" [active] [ref=e535] [cursor=pointer]:
+            - /url: /signals
+          - link "In Play" [ref=e543] [cursor=pointer]:
+            - /url: /in-play
+          - link "News" [ref=e548] [cursor=pointer]:
+            - /url: /news
+          - link "Gold Intelligence" [ref=e555] [cursor=pointer]:
+            - /url: /gold
+          - link "Alerts" [ref=e561] [cursor=pointer]:
+            - /url: /alerts
+        - generic [ref=e567]:
+          - generic [ref=e568]: Algo Trading
+          - link "Algo Dashboard" [ref=e569] [cursor=pointer]:
+            - /url: /algo-trading
+          - link "Strategy Builder" [ref=e575] [cursor=pointer]:
+            - /url: /algo-trading/strategy-builder
+          - link "Strategy Library" [ref=e582] [cursor=pointer]:
+            - /url: /algo-trading/strategies
+          - link "Backtesting" [ref=e588] [cursor=pointer]:
+            - /url: /algo-trading?tab=backtest
+          - link "Paper Trading" [ref=e596] [cursor=pointer]:
+            - /url: /algo-trading?tab=paper
+          - link "Algo History" [ref=e602] [cursor=pointer]:
+            - /url: /algo-trading/history
+          - link "Risk Management" [ref=e608] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk
+        - generic [ref=e614]:
+          - generic [ref=e615]: Account
+          - link "Broker Connection" [ref=e616] [cursor=pointer]:
+            - /url: /algo-trading?tab=risk&broker=1
+          - button "Settings" [ref=e622] [cursor=pointer]
+          - button "Profile" [ref=e628] [cursor=pointer]
+      - generic [ref=e634]:
+        - 'generic "Market: Market Closed" [ref=e635]':
+          - generic [ref=e637]:
+            - strong [ref=e638]: Market Closed
+            - generic [ref=e639]: 07:33:46 pm IST · Live
+        - 'generic "Zerodha Kite: DISCONNECTED" [ref=e640]':
+          - generic [ref=e642]:
+            - strong [ref=e643]: Zerodha Kite
+            - generic [ref=e644]: DISCONNECTED
+        - generic [ref=e645]:
+          - generic "Signed in as marketlenc@5553" [ref=e646]: marketlenc@5553
+          - button "Sign out" [ref=e647] [cursor=pointer]
+    - generic [ref=e648]:
+      - region "Indian national market live ticker" [ref=e816]:
+        - generic [ref=e817]:
+          - generic [ref=e818]:
+            - generic [ref=e819]:
+              - generic [ref=e820]: LIVE INDIA
+              - generic [ref=e822]: 0s ago · ~15m delay
+            - generic [ref=e823]:
+              - group "Filter Indian ticker items" [ref=e824]:
+                - button "All" [ref=e825] [cursor=pointer]
+                - button "Indices" [ref=e826] [cursor=pointer]
+                - button "Stocks" [ref=e827] [cursor=pointer]
+              - button "Sync" [ref=e828] [cursor=pointer]
+          - generic [ref=e829]:
+            - link "NIFTY 50 NSE 25,921.2 +222.30 (+0.87%)" [ref=e830] [cursor=pointer]:
+              - /url: /charts/%5ENSEI
+              - generic [ref=e831]:
+                - generic [ref=e832]: NIFTY 50
+                - generic [ref=e833]: NSE
+              - generic [ref=e834]:
+                - strong [ref=e835]: 25,921.2
+                - generic [ref=e836]: +222.30 (+0.87%)
+            - link "SENSEX BSE 84,199.85 +402.91 (+0.48%)" [ref=e837] [cursor=pointer]:
+              - /url: /charts/%5EBSESN
+              - generic [ref=e838]:
+                - generic [ref=e839]: SENSEX
+                - generic [ref=e840]: BSE
+              - generic [ref=e841]:
+                - strong [ref=e842]: 84,199.85
+                - generic [ref=e843]: +402.91 (+0.48%)
+            - link "NIFTY BANK NSE 64,265.6 +146.85 (+0.23%)" [ref=e844] [cursor=pointer]:
+              - /url: /charts/%5ENSEBANK
+              - generic [ref=e845]:
+                - generic [ref=e846]: NIFTY BANK
+                - generic [ref=e847]: NSE
+              - generic [ref=e848]:
+                - strong [ref=e849]: 64,265.6
+                - generic [ref=e850]: +146.85 (+0.23%)
+            - link "NIFTY IT NSE 34,443.95 +1520.05 (+4.62%)" [ref=e851] [cursor=pointer]:
+              - /url: /charts/%5ECNXIT
+              - generic [ref=e852]:
+                - generic [ref=e853]: NIFTY IT
+                - generic [ref=e854]: NSE
+              - generic [ref=e855]:
+                - strong [ref=e856]: 34,443.95
+                - generic [ref=e857]: +1520.05 (+4.62%)
+            - link "INDIA VIX NSE 15.06 -0.04 (-0.25%)" [ref=e858] [cursor=pointer]:
+              - /url: /charts/%5EINDIAVIX
+              - generic [ref=e859]:
+                - generic [ref=e860]: INDIA VIX
+                - generic [ref=e861]: NSE
+              - generic [ref=e862]:
+                - strong [ref=e863]: "15.06"
+                - generic [ref=e864]: "-0.04 (-0.25%)"
+            - link "RELIANCE NSE ₹1,339 0.00 (0.00%)" [ref=e865] [cursor=pointer]:
+              - /url: /fundamental/RELIANCE
+              - generic [ref=e866]:
+                - generic [ref=e867]: RELIANCE
+                - generic [ref=e868]: NSE
+              - generic [ref=e869]:
+                - strong [ref=e870]: ₹1,339
+                - generic [ref=e871]: 0.00 (0.00%)
+            - link "TCS NSE ₹2,664.6 +118.60 (+4.66%)" [ref=e872] [cursor=pointer]:
+              - /url: /fundamental/TCS
+              - generic [ref=e873]:
+                - generic [ref=e874]: TCS
+                - generic [ref=e875]: NSE
+              - generic [ref=e876]:
+                - strong [ref=e877]: ₹2,664.6
+                - generic [ref=e878]: +118.60 (+4.66%)
+            - link "HDFCBANK NSE ₹869 +6.90 (+0.80%)" [ref=e879] [cursor=pointer]:
+              - /url: /fundamental/HDFCBANK
+              - generic [ref=e880]:
+                - generic [ref=e881]: HDFCBANK
+                - generic [ref=e882]: NSE
+              - generic [ref=e883]:
+                - strong [ref=e884]: ₹869
+                - generic [ref=e885]: +6.90 (+0.80%)
+            - link "INFY NSE ₹1,221.9 +50.60 (+4.32%)" [ref=e886] [cursor=pointer]:
+              - /url: /fundamental/INFY
+              - generic [ref=e887]:
+                - generic [ref=e888]: INFY
+                - generic [ref=e889]: NSE
+              - generic [ref=e890]:
+                - strong [ref=e891]: ₹1,221.9
+                - generic [ref=e892]: +50.60 (+4.32%)
+            - link "SBIN NSE ₹1,129.8 +2.90 (+0.26%)" [ref=e893] [cursor=pointer]:
+              - /url: /fundamental/SBIN
+              - generic [ref=e894]:
+                - generic [ref=e895]: SBIN
+                - generic [ref=e896]: NSE
+              - generic [ref=e897]:
+                - strong [ref=e898]: ₹1,129.8
+                - generic [ref=e899]: +2.90 (+0.26%)
+            - link "ITC NSE ₹304.5 +2.35 (+0.78%)" [ref=e900] [cursor=pointer]:
+              - /url: /fundamental/ITC
+              - generic [ref=e901]:
+                - generic [ref=e902]: ITC
+                - generic [ref=e903]: NSE
+              - generic [ref=e904]:
+                - strong [ref=e905]: ₹304.5
+                - generic [ref=e906]: +2.35 (+0.78%)
+      - main [ref=e649]:
+        - generic [ref=e907]:
+          - generic [ref=e908]:
+            - generic [ref=e909]:
+              - paragraph [ref=e910]: Technical Signal Scanner · NSE Nifty 100
+              - heading "Nifty 100 SMA Crossover Scanner" [level=1] [ref=e911]
+              - paragraph [ref=e912]: Scan Nifty 100 equities on daily closing bars to surface fresh bullish and bearish moving-average crossovers within your selected lookback window.
+            - generic [ref=e913]:
+              - generic [ref=e914]: SMA 6 × SMA 30
+              - generic [ref=e915]:
+                - button "6 / 30 Default" [disabled] [ref=e916]
+                - button "9 / 21 Momentum" [disabled] [ref=e917]
+                - button "20 / 50 Swing" [disabled] [ref=e918]
+          - generic [ref=e919]:
+            - generic [ref=e921]:
+              - heading "Strategy Controls" [level=2] [ref=e922]
+              - paragraph [ref=e923]: Configure short and long simple moving averages, lookback window, and constituent coverage.
+            - generic [ref=e924]:
+              - generic [ref=e925]:
+                - text: Short SMA
+                - spinbutton "Short SMA" [ref=e926]: "6"
+              - generic [ref=e927]:
+                - text: Long SMA
+                - spinbutton "Long SMA" [ref=e928]: "30"
+              - generic [ref=e929]:
+                - text: Lookback Days
+                - spinbutton "Lookback Days" [ref=e930]: "10"
+              - generic [ref=e931]:
+                - text: Max Stocks
+                - spinbutton "Max Stocks" [ref=e932]: "100"
+              - button "Scanning Nifty 100…" [disabled] [ref=e934]
+          - generic [ref=e935]:
+            - generic [ref=e936]:
+              - generic [ref=e937]: Stocks Scanned
+              - strong [ref=e938]: —
+              - generic [ref=e939]: of 100 NSE constituents
+            - generic [ref=e940]:
+              - generic [ref=e941]: Bullish Signals
+              - strong [ref=e942]: —
+              - generic [ref=e943]: Short SMA crossed above Long SMA
+            - generic [ref=e944]:
+              - generic [ref=e945]: Bearish Signals
+              - strong [ref=e946]: —
+              - generic [ref=e947]: Short SMA crossed below Long SMA
+            - generic [ref=e948]:
+              - generic [ref=e949]: Total Signals
+              - strong [ref=e950]: —
+              - generic [ref=e951]: Within 10 trading bars
+          - generic [ref=e953]:
+            - generic [ref=e954]:
+              - heading "Crossover Signals (0)" [level=2] [ref=e955]
+              - paragraph [ref=e956]: NSE daily closing candles · Sorted by latest crossover date and SMA spread.
+            - generic [ref=e957]:
+              - searchbox "Filter ticker or company…" [ref=e958]
+              - button "ALL" [ref=e959] [cursor=pointer]
+              - button "BULLISH" [ref=e960] [cursor=pointer]
+              - button "BEARISH" [ref=e961] [cursor=pointer]
+      - contentinfo [ref=e811]:
+        - generic [ref=e812]: MarketLens · evidence-first Indian equity research & algo workstation
+        - generic [ref=e813]: Not investment advice. Market data may be delayed — check every source label.
+        - generic [ref=e814]:
+          - text: Designed & developed by
+          - link "natesh.online" [ref=e815] [cursor=pointer]:
+            - /url: https://natesh.online

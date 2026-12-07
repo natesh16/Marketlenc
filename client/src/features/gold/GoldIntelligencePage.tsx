@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import GlassSelect from '../../components/GlassSelect';
+import Modal from '../../components/Modal';
+import { useModal } from '../../hooks/useModal';
 import { api } from '../../lib/api';
 import { changeClass, formatDateTime, relativeTime } from '../../lib/format';
 import GoldPriceChart, { type GoldCandle } from './GoldPriceChart';
-import TradingViewChart from '../../components/TradingViewChart';
-import { TradingViewSymbolInfoWidget } from '../../components/TradingViewToolWidgets';
 
 type GoldInstrumentKey = 'XAUUSD' | 'MCX_GOLD' | 'MCX_GOLD_MINI' | 'USDINR' | 'XAGUSD' | 'GOLD_24K_INR' | 'GOLD_22K_INR';
 type GoldInstrument = {
@@ -17,7 +17,7 @@ type Overview = {
   instruments: Record<GoldInstrumentKey, GoldInstrument>;
   indiaMarket?: { impliedSpotEquivalentInrPer10g: number | null; stale: boolean; asOf: string | null; basis: string; disclaimer: string };
   dataCoverageIssues?: string[];
-  retailGold: Record<string, { label: string; status: string; quote: null; provider: null }>;
+  retailGold: Record<string, { label: string; status: string; quote: { price: number; am?: number | null; pm?: number | null; change?: number | null; changePct?: number | null; unit?: string } | null; provider: string | null; asOf?: string | null; stale?: boolean }>;
   news: { articles: Article[]; provider: string; asOf: string; ai: { provider?: string; confidence?: string; error?: string } };
   economicEvents: { status: string; events: Array<Record<string, unknown>>; missing?: string };
   signals: Array<{ instrument: string; direction: string; setup: string; status: string; evidence: string[] }>;
@@ -64,12 +64,19 @@ export default function GoldIntelligencePage() {
   const [alertType, setAlertType] = useState<string>('price_above');
   const [threshold, setThreshold] = useState('');
   const [alertDirection, setAlertDirection] = useState<'bullish'|'bearish'|'any'>('any');
-  const [fullscreenFuture, setFullscreenFuture] = useState<'MCX_GOLD'|'MCX_GOLD_MINI'|null>(null);
+  const { modal, open, close } = useModal();
 
   const load = useCallback(async (force = false) => {
     try {
       const result = await api.get<Overview>(`/gold/overview?timeframe=${timeframe}${force ? '&refresh=true' : ''}`);
       setOverview(result); setError('');
+      setActiveInstrument((current) => {
+        if (result.instruments?.[current]?.candles?.length) return current;
+        const firstAvailable = (['XAUUSD', 'MCX_GOLD', 'MCX_GOLD_MINI', 'USDINR', 'XAGUSD'] as const).find(
+          (k) => (result.instruments?.[k]?.candles?.length ?? 0) > 0,
+        );
+        return firstAvailable ?? current;
+      });
       const alertData = await api.get<{ rules: AlertRule[]; events: AlertEvent[] }>('/gold/alerts');
       setRules(alertData.rules); setEvents(alertData.events);
     } catch (e) {
@@ -89,16 +96,19 @@ export default function GoldIntelligencePage() {
 
   const renderInstrumentCard = (key: GoldInstrumentKey, title: string) => {
     const item = overview?.instruments[key]; const quote = item?.quote;
-    const providerStatus = item?.error?.toLowerCase().includes('permission denied') ? 'Provider entitlement required' : item?.provider ?? item?.error ?? 'Waiting for provider data';
+    const providerStatus = item?.error?.toLowerCase().includes('permission denied')
+      ? 'Provider entitlement required'
+      : item?.provider ?? (quote ? 'API quote' : 'MCX feed unavailable in current session');
     if ((key === 'MCX_GOLD' || key === 'MCX_GOLD_MINI') && !quote) {
-      const tvSymbol = key === 'MCX_GOLD' ? 'GOLD1!' : 'GOLDM1!';
-      return <article key={key} className={`gold-price-card glass-panel${activeInstrument === key ? ' active' : ''}`}>
-        <span className="gold-price-card-title">{title}</span>
-        <TradingViewSymbolInfoWidget symbol={tvSymbol} exchange="MCX" height={112} />
-        <span className="gold-price-source">TradingView · MCX continuous futures</span>
-        <span className="gold-price-source">Chart data: {providerStatus}</span>
-        <button type="button" className="secondary small" onClick={() => { setActiveInstrument(key); setFullscreenFuture(key); }}>Full screen TradingView</button>
-      </article>;
+      return (
+        <button type="button" key={key} className={`gold-price-card glass-panel${activeInstrument === key ? ' active' : ''}`} onClick={() => setActiveInstrument(key)}>
+          <span className="gold-price-card-title">{title}</span>
+          <strong className="gold-price-value">{referencePrice != null ? priceText(referencePrice, 'INR/10g', 'INR/10g') : '—'}</strong>
+          <span className="muted small">{referencePrice != null ? 'Implied 10g spot reference' : 'Feed unavailable'}</span>
+          <span className="gold-price-source">{providerStatus}</span>
+          <span className="gold-price-source">Click to inspect series status</span>
+        </button>
+      );
     }
     return <button type="button" key={key} className={`gold-price-card glass-panel${activeInstrument === key ? ' active' : ''}`} onClick={() => setActiveInstrument(key)}>
       <span className="gold-price-card-title">{title}</span>
@@ -109,14 +119,26 @@ export default function GoldIntelligencePage() {
     </button>;
   };
 
-  const renderRetailCard = (key: 'GOLD_24K_INR' | 'GOLD_22K_INR', title: string) => (
-    <article className="gold-price-card glass-panel gold-retail-card" key={key}>
-      <span className="gold-price-card-title">{title}</span>
-      <strong className="gold-price-value">—</strong>
-      <span className="gold-provider-needed">Verified rate source needed</span>
-      <span className="gold-price-source">{overview?.retailGold?.[key]?.status ?? 'Retail rate provider not configured'}</span>
-    </article>
-  );
+  const renderRetailCard = (key: 'GOLD_24K_INR' | 'GOLD_22K_INR', title: string) => {
+    const retailItem = overview?.retailGold?.[key];
+    const rq = retailItem?.quote;
+    return (
+      <article className="gold-price-card glass-panel gold-retail-card" key={key}>
+        <span className="gold-price-card-title">{title}</span>
+        <strong className="gold-price-value">{rq?.price != null ? priceText(rq.price, 'INR/10g', 'INR/10g') : '—'}</strong>
+        {rq?.changePct != null ? (
+          <span className={changeClass(rq.changePct)}>
+            {rq.changePct > 0 ? '+' : ''}
+            {rq.changePct.toFixed(2)}%
+          </span>
+        ) : (
+          <span className="gold-provider-needed">{retailItem?.provider ? 'Official benchmark' : 'Verified rate source needed'}</span>
+        )}
+        <span className="gold-price-source">{retailItem?.provider ?? 'Retail rate provider unavailable'}</span>
+        <span className="gold-price-source">{retailItem?.status ?? 'Retail rate provider not configured'}</span>
+      </article>
+    );
+  };
 
   async function createAlert(event: React.FormEvent) {
     event.preventDefault();
@@ -184,9 +206,7 @@ export default function GoldIntelligencePage() {
             <span className={changeClass(selected?.quote?.change)}>{selected?.quote?.change == null ? '—' : `${selected.quote.change > 0 ? '+' : ''}${priceText(Math.abs(selected.quote.change),activeInstrument,selected?.currency)}`}</span>
             <span className="muted small">{selected?.marketStatus ?? 'Provider status unavailable'}</span>
           </div>
-          {(activeInstrument === 'MCX_GOLD' || activeInstrument === 'MCX_GOLD_MINI') && !selected?.candles?.length
-            ? <TradingViewChart symbol={activeInstrument === 'MCX_GOLD' ? 'GOLD1!' : 'GOLDM1!'} exchange="MCX" interval={timeframe} height={390} />
-            : <GoldPriceChart candles={selected?.candles ?? []} symbol={activeInstrument} support={selected?.technical?.support} resistance={selected?.technical?.resistance} />}
+          <GoldPriceChart candles={selected?.candles ?? []} symbol={activeInstrument} support={selected?.technical?.support} resistance={selected?.technical?.resistance} />
           <div className="gold-quote-grid">
             <LabelValue label="Open" value={priceText(selected?.quote?.open,activeInstrument,selected?.currency)} />
             <LabelValue label="Previous close" value={priceText(selected?.quote?.previousClose,activeInstrument,selected?.currency)} />
@@ -209,7 +229,38 @@ export default function GoldIntelligencePage() {
           </section>
           <section className="card">
             <div className="section-head"><div><p className="eyebrow">Global catalysts for Indian gold</p><h2>Global Economic Events</h2></div><span className={`algo-status-pill ${overview?.economicEvents?.status === 'available' ? 'positive' : ''}`}>{overview?.economicEvents?.status ?? 'Unavailable'}</span></div>
-            {overview?.economicEvents?.events?.length ? <div className="gold-event-list">{overview.economicEvents.events.slice(0,10).map((event,index) => <article className="gold-event-item" key={String(event.providerEventId ?? index)}><span className={`gold-event-impact ${event.importance === 'high' ? 'negative' : 'warning'}`}>{String(event.importance ?? 'medium')}</span><div><strong>{String(event.title ?? 'Economic event')}</strong><small>{formatDateTime(event.scheduledAt)} · {String(event.country ?? '')} · {String(event.source ?? 'Source unavailable')}</small>{event.timeNote ? <small className="muted">{String(event.timeNote)}</small> : null}</div><a href={String(event.sourceUrl ?? '#')} target="_blank" rel="noreferrer" aria-label="Open calendar source">↗</a></article>)}</div> : <p className="muted">{overview?.economicEvents?.missing ?? 'Official global calendar data unavailable.'}</p>}
+            {overview?.economicEvents?.events?.length ? <div className="gold-event-list">{overview.economicEvents.events.slice(0,10).map((event,index) => (
+              <article className="gold-event-item" key={String(event.providerEventId ?? index)}>
+                <span className={`gold-event-impact ${event.importance === 'high' ? 'negative' : 'warning'}`}>{String(event.importance ?? 'medium')}</span>
+                <div>
+                  <strong>{String(event.title ?? 'Economic event')}</strong>
+                  <small>{formatDateTime(event.scheduledAt)} · {String(event.country ?? '')} · {String(event.source ?? 'Source unavailable')}</small>
+                  {event.timeNote ? <small className="muted">{String(event.timeNote)}</small> : null}
+                </div>
+                <button
+                  type="button"
+                  className="secondary small"
+                  aria-label="Inspect economic event details"
+                  onClick={() =>
+                    open(
+                      String(event.title ?? 'Economic event'),
+                      [
+                        `Source: ${String(event.source ?? 'Official calendar')}`,
+                        event.actual != null ? `Actual: ${String(event.actual)}` : null,
+                        event.forecast != null ? `Forecast: ${String(event.forecast)}` : null,
+                        event.previous != null ? `Previous: ${String(event.previous)}` : null,
+                        event.timeNote ? `Note: ${String(event.timeNote)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join('\n'),
+                      `${String(event.country ?? 'Global')} · ${String(event.importance ?? 'medium').toUpperCase()} · ${formatDateTime(event.scheduledAt)}`,
+                    )
+                  }
+                >
+                  Info
+                </button>
+              </article>
+            ))}</div> : <p className="muted">{overview?.economicEvents?.missing ?? 'Official global calendar data unavailable.'}</p>}
             <p className="muted small">Calendar events show scheduled releases only; actual, forecast and previous values are omitted when the source does not provide them.</p>
           </section>
         </div>
@@ -227,13 +278,33 @@ export default function GoldIntelligencePage() {
       <section className="gold-news-alert-grid">
         <section className="card gold-news-card">
           <div className="section-head"><div><p className="eyebrow">India and global sources · AI interpretation is labeled</p><h2>Gold News for India</h2></div><span className="algo-status-pill">{overview?.news?.ai?.provider === 'none' ? 'AI unavailable' : `AI · ${overview?.news?.ai?.provider ?? '—'}`}</span></div>
-          {overview?.news?.ai?.error && <p className="gold-missing-data">{overview.news.ai.error}</p>}
+          {overview?.news?.ai?.error && <p className="gold-missing-data">AI news interpretation temporarily unavailable (quota/auth limit); showing sourced headlines.</p>}
           {!overview?.news?.articles?.length && <p className="muted">No current articles returned by the source. News is not fabricated.</p>}
           <div className="gold-news-list">{overview?.news?.articles?.map((article,index) => {
             const analysis=article.analysis; const tone=analysis?.sentiment?.includes('bullish') ? 'positive' : analysis?.sentiment?.includes('bearish') ? 'negative' : 'neutral';
             return <article className="gold-news-item" key={article.url || index}>
               <div className="gold-news-meta"><span>{article.publisher}</span><span>{article.publishedAt ? relativeTime(article.publishedAt) : 'Time unavailable'}</span></div>
-              <a href={article.url} target="_blank" rel="noreferrer" className="gold-news-headline">{article.headline}</a>
+              <button
+                type="button"
+                className="gold-news-headline"
+                style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}
+                onClick={() =>
+                  open(
+                    article.headline,
+                    [
+                      analysis?.summary ?? analysis?.why_it_matters ?? 'Full headline attributed from News API feed.',
+                      analysis?.interpretation ? `\nInterpretation: ${analysis.interpretation}` : null,
+                      analysis?.sentiment ? `Sentiment: ${analysis.sentiment.replace(/_/g, ' ')}` : null,
+                      analysis?.evidence?.length ? `Evidence: ${analysis.evidence.join(' | ')}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join('\n'),
+                    `${article.publisher} · ${article.publishedAt ? formatDateTime(article.publishedAt) : 'Time unavailable'} · ${article.source}`,
+                  )
+                }
+              >
+                {article.headline}
+              </button>
               {analysis ? <><div className="gold-news-tags"><span className={`sentiment-mini ${tone}`}>{analysis.sentiment?.replace(/_/g,' ')}</span><span className="badge-soft">{analysis.category ?? 'Gold'}</span><span className="badge-soft">{analysis.impact_horizon ?? 'Horizon unavailable'}</span><span className="muted small">AI confidence: {analysis.confidence ?? 'low'} · not win probability</span></div><p>{analysis.summary ?? analysis.why_it_matters ?? 'No summary returned.'}</p><p className="muted small"><strong>Interpretation:</strong> {analysis.interpretation ?? analysis.impact ?? 'Not available'} {analysis.expected_volatility ? `· Volatility ${analysis.expected_volatility}` : ''}</p>{analysis.evidence?.length ? <small className="muted">Evidence: {analysis.evidence.join(' · ')}</small> : null}</> : <p className="muted small">AI analysis unavailable; only the attributed headline is shown.</p>}
             </article>;
           })}</div>
@@ -268,10 +339,7 @@ export default function GoldIntelligencePage() {
         <div className="gold-signal-grid">{overview?.signals?.map((signal,index) => <article className="gold-signal-item" key={`${signal.instrument}-${index}`}><span className={`algo-status-pill ${signal.direction}`}>{signal.direction}</span><strong>{signal.instrument} · {signal.setup}</strong><small>{signal.evidence.join(' · ')}</small></article>)}</div>
       </section>
 
-      {fullscreenFuture && <section className="gold-tv-fullscreen" role="dialog" aria-modal="true" aria-label={`${fullscreenFuture === 'MCX_GOLD' ? 'MCX Gold' : 'MCX Gold Mini'} full screen TradingView chart`}>
-        <header className="gold-tv-fullscreen-head"><div><p className="eyebrow">India futures · TradingView</p><h2>{fullscreenFuture === 'MCX_GOLD' ? 'MCX Gold Futures' : 'MCX Gold Mini Futures'}</h2></div><button type="button" className="secondary" onClick={() => setFullscreenFuture(null)}>Close full screen</button></header>
-        <div className="gold-tv-fullscreen-widget"><TradingViewChart symbol={fullscreenFuture === 'MCX_GOLD' ? 'GOLD1!' : 'GOLDM1!'} exchange="MCX" interval={timeframe} height={window.innerHeight - 104} /></div>
-      </section>}
+      <Modal data={modal} onClose={close} />
     </main>
   );
 }
