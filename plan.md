@@ -1,881 +1,443 @@
-# MASTER DEVELOPMENT PROMPT
-# MarketLens – Complete Fundamental Stock Analysis Module
+# MARKETLENS – PREMIUM HOME SCREEN REDESIGN
+## Dark Glassmorphism | Minimal Trading Terminal | Open-Center Layout
 
-## 1. Project Objective
+### 1. Project Objective
 
-Upgrade the existing stock analysis application by implementing a comprehensive **Fundamental Stock Analysis Module** focused on Indian stock market companies listed on NSE and BSE.
+Upgrade the existing MarketLens application's home screen into a premium, minimal financial trading environment.
 
-The objective is to transform the application into an intelligent stock research platform capable of extracting, processing, validating, analyzing, and presenting company financial information.
+The design must follow the application's established visual identity:
 
-The module must support:
+- Premium dark trading interface.
+- Modern glassmorphism.
+- Green and red financial indicators.
+- Minimal floating information panels.
+- Clean typography.
+- Subtle animations.
+- Large unobstructed central background.
 
-- Company financial statement analysis.
-- Three-year historical financial analysis.
-- Quarterly financial performance analysis.
-- Fundamental financial ratio calculations.
-- Shareholding pattern analysis.
-- Promoter, FII, DII and retail investor tracking.
-- XBRL/XML financial filing extraction.
-- Company valuation analysis.
-- Financial health assessment.
-- Risk identification.
-- Fundamental scoring.
-- Automated research reports.
+The home screen must feel like a professional stock market terminal, not a conventional SaaS analytics dashboard.
 
-The application should prioritize growth investing and help identify fundamentally strong Indian companies using verifiable financial information.
+**Most important requirement:** Preserve maximum empty space in the center of the screen. The center must remain visually open so the existing application background, particles, gradients, or other background effects can be appreciated.
+
+Do not introduce unnecessary dashboard cards into the central area.
 
 ---
 
-## 2. First Task – Analyze the Existing Application
+### 2. First Step – Inspect the Existing Application
 
-Before writing or modifying code:
+Before making changes:
 
-1. Inspect the complete existing project structure.
-2. Identify the current frontend and backend architecture.
-3. Inspect existing database models and schemas.
-4. Identify existing stock analysis, news analysis, research and scoring modules.
-5. Inspect existing APIs and external data integrations.
-6. Identify reusable services, controllers, utilities and components.
-7. Review authentication, authorization and existing workflows.
-8. Identify existing financial data extraction capabilities.
-9. Check existing dependencies and environment configurations.
+1. Inspect the complete frontend structure.
+2. Identify the existing home screen and routing.
+3. Inspect the current sidebar and navigation implementation.
+4. Identify the existing theme variables, fonts, colors, and reusable components.
+5. Identify existing stock search, watchlist, market news, paper trading, and algorithmic strategy APIs.
+6. Inspect existing background effects, animations, and chart components.
 
-Create an implementation plan before modifying the application.
+Reuse existing components and services wherever possible.
 
-### Important development rules
-
-- Do not recreate the existing application.
-- Do not replace the existing architecture unnecessarily.
-- Do not duplicate existing functionality.
-- Reuse existing database connections and authentication.
-- Maintain compatibility with existing modules.
-- Do not break existing APIs.
-- Implement features using modular architecture.
-- Avoid unnecessary paid APIs and subscriptions.
-- Prioritize free and official data sources.
-- Do not use mock financial data in production functionality.
+Do not:
+- Rebuild the application.
+- Replace the existing TradingView integration.
+- Create duplicate APIs.
+- Change existing authentication.
+- Break existing routes or sidebar navigation.
+- Introduce mock financial data into production.
 
 ---
 
-## 3. Company Information Module
+### 3. Design Language – MarketLens Theme
 
-Develop a company research module that identifies and stores the following information:
+Use the existing MarketLens dark glassmorphism design system.
 
-- Company name.
-- NSE trading symbol.
-- BSE scrip code.
-- ISIN.
-- Industry.
-- Sector.
-- Business description.
-- Market capitalization.
-- Stock classification.
-- Current market price.
-- Face value.
-- Total outstanding shares.
-- 52-week high.
-- 52-week low.
-- Listing information.
+#### Color palette
 
-### Market capitalization classification
+| Element | Color |
+|---|---|
+| Main background | #080D14 |
+| Secondary background | #0D151D |
+| Glass card | rgba(255,255,255,0.045) |
+| Glass border | rgba(255,255,255,0.09) |
+| Primary text | #F1F5F9 |
+| Secondary text | #94A3B8 |
+| Muted text | #64748B |
+| Bullish / Profit | #16C784 |
+| Bearish / Loss | #EA3943 |
+| Accent blue | #4C9AFF |
+| Warning | #F5B942 |
+| Purple | #9B8AFB |
 
-Classify companies into:
+#### Glassmorphism specifications
 
-- Large Cap.
-- Mid Cap.
-- Small Cap.
+- Use translucent backgrounds.
+- Apply approximately 16–24px backdrop blur to floating cards.
+- Use thin, subtle borders.
+- Apply soft shadows.
+- Use rounded corners between 12px and 18px.
+- Avoid strong glowing borders.
+- Avoid excessive gradients.
+- Avoid making every component look like a separate large card.
 
-Use the applicable AMFI/SEBI market-cap classification methodology and current official classification data rather than arbitrary fixed thresholds.
-
----
-
-## 4. Financial Statements Extraction Module
-
-Develop a financial extraction engine capable of extracting financial information from official NSE/BSE company filings.
-
-### Required financial statements
-
-#### A. Profit and Loss Statement
-
-Extract:
-
-- Revenue from Operations.
-- Other Income.
-- Total Revenue.
-- Cost of Materials.
-- Employee Expenses.
-- Finance Costs.
-- Depreciation and Amortization.
-- Other Expenses.
-- Total Expenses.
-- Operating Profit.
-- EBITDA.
-- EBIT.
-- Profit Before Tax.
-- Tax Expenses.
-- Profit After Tax.
-- Net Profit.
-- Basic EPS.
-- Diluted EPS.
-
-#### B. Balance Sheet
-
-Extract:
-
-- Total Assets.
-- Current Assets.
-- Non-Current Assets.
-- Fixed Assets.
-- Investments.
-- Inventory.
-- Trade Receivables.
-- Cash and Cash Equivalents.
-- Share Capital.
-- Reserves and Surplus.
-- Shareholders' Equity.
-- Current Liabilities.
-- Non-Current Liabilities.
-- Short-Term Borrowings.
-- Long-Term Borrowings.
-- Total Debt.
-- Total Liabilities.
-
-#### C. Cash Flow Statement
-
-Extract:
-
-- Cash Flow from Operating Activities.
-- Cash Flow from Investing Activities.
-- Cash Flow from Financing Activities.
-- Capital Expenditure.
-- Free Cash Flow.
-- Net Change in Cash.
-
-### Reporting periods
-
-Support:
-
-- Quarterly.
-- Half-yearly.
-- Annual.
-- Previous three financial years.
-- Historical financial comparisons.
-
-Preserve the reporting period, filing date, currency, units and accounting basis for every extracted value.
+The overall appearance should be elegant, restrained, and consistent.
 
 ---
 
-## 5. XBRL / XML Extraction Engine
+### 4. Main Layout – Open-Center Floating Environment
 
-Implement a reusable XBRL extraction service.
+Use a three-region layout:
 
-### Supported input formats
+- Left: News and Paper Trading.
+- Center: Maximum open background space.
+- Right: Watchlist and Strategy Performance.
 
-- XBRL.
-- XML.
-- ZIP containing XBRL/XML files.
-- Official filing documents where structured data is available.
+Keep the top search and clock separate from the side information panels.
 
-### Processing workflow
+#### Layout illustration
 
-1. Fetch or upload the official filing.
-2. Validate file format.
-3. Extract ZIP contents when required.
-4. Parse XML/XBRL tags.
-5. Identify financial concepts and contexts.
-6. Extract financial values.
-7. Identify reporting periods.
-8. Identify units and currencies.
-9. Identify consolidated or standalone statements.
-10. Normalize financial concepts.
-11. Validate extracted information.
-12. Store structured financial records.
-13. Make the data available to the fundamental analysis engine.
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ MarketLens                                                    │
+│                                                               │
+│        [ GLOBAL STOCK SEARCH ]          [ CLOCK + DATE ]      │
+│                                                               │
+│ ┌────────────────┐                         ┌────────────────┐ │
+│ │ MARKET NEWS    │                         │ WATCHLIST      │ │
+│ │                │                         │                │ │
+│ │ Headline 1     │                         │ Stock 1        │ │
+│ │ Headline 2     │      OPEN CENTRAL       │ Stock 2        │ │
+│ │ Headline 3     │      BACKGROUND         │ Stock 3        │ │
+│ │ Headline 4     │      MAXIMUM SPACE     │ Stock 4        │ │
+│ │ Headline 5     │                         │                │ │
+│ │                │                         │                │ │
+│ └────────────────┘                         └────────────────┘ │
+│                                                               │
+│ ┌────────────────┐                         ┌────────────────┐ │
+│ │ PAPER TRADING  │                         │ STRATEGY       │ │
+│ │                │                         │ PERFORMANCE    │ │
+│ └────────────────┘                         └────────────────┘ │
+│                                                               │
+└──────────────────────────────────────────────────────────────┘
+```
 
-### Extraction requirements
+The illustration represents the desired positioning, not fixed dimensions.
 
-- Handle different XBRL tag names.
-- Support different reporting formats.
-- Map equivalent financial concepts.
-- Handle negative values.
-- Handle missing values.
-- Handle decimal and unit conversions.
-- Handle duplicate filings.
-- Support amended and revised filings.
-- Maintain original filing references.
+#### Center-space priority
 
-Do not assume that all companies use identical XBRL structures.
+The center must occupy the majority of the available content width.
 
-Create a configurable concept-mapping system rather than hardcoding a single company's filing format.
+- Target approximately 55–65% of the content width for the central open region.
+- Keep left and right information panels compact.
+- Use approximately 220–270px side panels on larger desktop screens, adjusting to available width.
+- Do not add a central market chart, large welcome banner, portfolio card, or promotional content.
+- Do not use opaque full-width containers behind the layout.
+- Keep the central background visible from top to bottom.
 
----
-
-## 6. Fundamental Financial Ratio Engine
-
-Implement a centralized ratio calculation service.
-
-Calculate the following ratios.
-
-### Growth ratios
-
-- Revenue Growth YoY.
-- Quarterly Revenue Growth.
-- Net Profit Growth.
-- EPS Growth.
-- Operating Profit Growth.
-- Net Worth Growth.
-
-### Profitability ratios
-
-- Operating Profit Margin.
-- EBITDA Margin.
-- Net Profit Margin.
-- Return on Equity (ROE).
-- Return on Capital Employed (ROCE).
-- Return on Assets (ROA).
-
-### Valuation ratios
-
-- Price-to-Earnings (P/E).
-- Price-to-Book (P/B).
-- Earnings Yield.
-- Market Cap to Sales.
-- EV/EBITDA, when enterprise value data is available.
-
-### Financial health ratios
-
-- Debt-to-Equity.
-- Current Ratio.
-- Quick Ratio.
-- Interest Coverage Ratio.
-- Total Debt.
-- Net Debt.
-- Debt-to-EBITDA.
-
-### Efficiency ratios
-
-- Asset Turnover.
-- Inventory Turnover, where applicable.
-- Receivables Turnover, where applicable.
-
-### Cash flow analysis
-
-- Operating Cash Flow.
-- Free Cash Flow.
-- Operating Cash Flow / Net Profit.
-- Capital Expenditure.
-- Cash Flow Growth.
-
-### Calculation rules
-
-Use appropriate formulas and average balance-sheet values wherever required.
-
-Examples:
-
-Revenue Growth:
-
-(Current Revenue - Previous Revenue) / Previous Revenue × 100
-
-Net Profit Margin:
-
-(Net Profit / Revenue) × 100
-
-ROE:
-
-(Net Profit / Average Shareholders' Equity) × 100
-
-ROCE:
-
-(EBIT / Average Capital Employed) × 100
-
-Debt-to-Equity:
-
-Total Debt / Shareholders' Equity
-
-Current Ratio:
-
-Current Assets / Current Liabilities
-
-Interest Coverage:
-
-EBIT / Finance Costs
-
-Free Cash Flow:
-
-Operating Cash Flow - Capital Expenditure
-
-### Validation
-
-- Prevent division by zero.
-- Handle negative earnings.
-- Handle negative equity.
-- Distinguish unavailable values from zero.
-- Avoid calculating ratios from mismatched periods.
-- Clearly identify ratios based on consolidated or standalone financials.
-- Store formula versions and calculation timestamps.
+If the application already has an animated background, retain it and ensure the panels do not obscure it unnecessarily.
 
 ---
 
-## 7. Shareholding Pattern Extraction Module
+### 5. Top Center – Global Stock Search
 
-Develop a complete shareholding analysis module.
+Create a long, elegant search bar positioned near the top center.
 
-### Shareholder categories
+Placeholder:
 
-Extract:
+"Search stocks, companies, or symbols..."
 
-1. Promoter and Promoter Group.
-2. Foreign Institutional Investors (FII/FPI).
-3. Domestic Institutional Investors (DII).
-4. Mutual Funds.
-5. Insurance Companies.
-6. Banks and Financial Institutions.
-7. Other Institutional Investors.
-8. Public Shareholders.
-9. Retail Individual Investors, where separately disclosed.
-10. Other Shareholders.
+Features:
+- Search NSE and BSE instruments.
+- Search using company names and ticker symbols.
+- Display matching company name, ticker, exchange, and latest available price.
+- Include a search icon.
+- Provide keyboard navigation.
+- Support Enter to select a result.
+- Clicking a result opens its existing stock details or chart page.
+- Include loading, empty, and error states.
 
-### Promoter analysis
+Design:
+- Dark translucent glass background.
+- Subtle border.
+- Rounded corners.
+- Smooth focus animation.
+- Subtle green accent on focus.
+- Compact search result dropdown.
 
-Track:
-
-- Promoter holding percentage.
-- Previous quarter promoter holding.
-- Quarterly change.
-- Historical holding trend.
-- Promoter pledged shares.
-- Percentage of promoter holding pledged.
-
-### FII analysis
-
-Track:
-
-- Current FII/FPI holding.
-- Previous quarter holding.
-- Quarterly percentage change.
-- Historical institutional investment trend.
-
-### DII analysis
-
-Track:
-
-- Current DII holding.
-- Previous quarter holding.
-- Mutual fund holding.
-- Insurance company holding.
-- Institutional investment changes.
-
-### Shareholding comparison
-
-Generate:
-
-- Current quarter vs previous quarter.
-- Current year vs previous year.
-- Four-quarter historical trend.
-- Promoter vs institutional vs public holding.
-
-Extract official disclosed categories and do not invent classifications or infer missing percentages.
+Reuse the existing stock search functionality.
 
 ---
 
-## 8. Three-Year Financial Performance Analysis
+### 6. Top Right – Clock and Date Widget
 
-Implement historical financial performance analysis for at least three completed financial years, with additional available periods retained.
+Place a small floating clock container at the upper-right corner.
 
-Compare:
+Display:
 
-- Revenue.
-- Operating Profit.
-- EBITDA.
-- Net Profit.
-- EPS.
-- ROE.
-- ROCE.
-- Debt.
-- Net Worth.
-- Operating Cash Flow.
-- Profit Margins.
+- Current time in 12-hour format.
+- AM/PM.
+- Day of the week.
+- Full date.
+- IST timezone.
 
-### Identify business performance trends
+Example:
 
-- Consistent revenue growth.
-- Consistent profit growth.
-- Improving profitability.
-- Declining profitability.
-- Increasing debt.
-- Improving cash generation.
-- Declining cash generation.
-- EPS growth consistency.
-- Financial performance volatility.
+08:42 PM
+Friday
+04 December 2026
+IST – India
 
-Generate charts for historical comparisons.
+Requirements:
+- Use the real current system time.
+- Use Asia/Kolkata timezone.
+- Update every second.
+- Automatically update weekday and date.
+- Use tabular numerals for consistent clock alignment.
+
+Design the clock as a compact glass panel, not a large dashboard card.
 
 ---
 
-## 9. Fundamental Scoring Engine
+### 7. Left Side – Market News
 
-Create an explainable fundamental scoring engine.
+Create a compact floating Market News panel.
 
-Suggested initial scoring model:
+Display exactly five latest general financial news headlines.
 
-| Category | Weight |
-|---|---:|
-| Revenue Growth | 15 |
-| Profit Growth | 15 |
-| Profitability | 20 |
-| Financial Health | 20 |
-| Cash Flow | 10 |
-| Shareholding Trends | 10 |
-| Valuation | 10 |
-| Total | 100 |
+Each news item should include:
+- Headline.
+- News source.
+- Publication time.
+- Small category indicator where available.
 
-### Assessment categories
+Design:
+- Compact vertical list.
+- Small typography.
+- Subtle separators.
+- Headline hover interaction.
+- Green or blue category accents.
+- No oversized news images.
 
-- 80–100: Strong Fundamentals.
-- 65–79: Good Fundamentals.
-- 50–64: Moderate Fundamentals.
-- 35–49: Weak Fundamentals.
-- Below 35: High Fundamental Risk.
+Interactions:
+- Clicking a headline opens the original article.
+- Show the latest available news.
+- Avoid duplicate headlines.
+- Clearly distinguish stale or unavailable news.
 
-These are initial configurable thresholds, not guaranteed investment-quality classifications.
-
-### Scoring requirements
-
-- Calculate scores using actual financial data.
-- Explain why points were awarded or deducted.
-- Penalize deteriorating financial conditions.
-- Avoid rewarding missing data.
-- Handle sector-specific differences.
-- Avoid treating negative earnings as positive valuation signals.
-- Display data completeness.
-- Allow future sector-specific scoring models.
-
-The scoring engine must be rule-based and explainable. AI can generate commentary but must not fabricate financial figures or silently modify scores.
+Keep the panel narrow so it does not reduce central empty space.
 
 ---
 
-## 10. Fundamental Risk Assessment
+### 8. Left Bottom – Paper Trading Summary
 
-Identify potential financial warning signals:
+Place a compact Paper Trading widget below Market News.
 
-- Declining revenue.
-- Declining net profit.
-- Negative operating cash flow.
-- High debt-to-equity.
-- Declining ROE.
-- Declining ROCE.
-- Increasing finance costs.
-- Poor interest coverage.
-- High promoter pledging.
-- Significant promoter holding reduction.
-- Persistent negative earnings.
-- Weak liquidity.
-- Profit growth unsupported by operating cash flow.
+Display:
+- Virtual account balance.
+- Today's simulated P&L.
+- Open positions count.
+- Total completed paper trades.
 
-Classify risk levels:
+Use green for positive P&L and red for negative P&L.
 
-- Low Risk.
-- Moderate Risk.
-- High Risk.
-- Critical Risk.
+Add a small link or action to open the existing Paper Trading page.
 
-Every risk must include the supporting financial metric, reporting period and reason.
+Important:
+- Use actual paper trading account data.
+- Clearly identify the figures as simulated.
+- Do not mix real brokerage holdings with paper trading positions.
 
 ---
 
-## 11. Fundamental Analysis Dashboard
+### 9. Right Side – Watchlist
 
-Build a professional financial research dashboard consistent with the existing application design system.
+Create a compact floating Watchlist widget.
 
-### Main dashboard sections
+Display a configurable number of the user's watchlist stocks.
 
-1. Company Overview.
-2. Financial Health.
-3. Revenue and Profit Growth.
-4. Profitability Ratios.
-5. Valuation Analysis.
-6. Balance Sheet Analysis.
-7. Cash Flow Analysis.
-8. Shareholding Pattern.
-9. Promoter Analysis.
-10. FII/DII Analysis.
-11. Fundamental Score.
-12. Risk Assessment.
-13. Historical Financial Performance.
+Each stock row should contain:
+- Ticker symbol.
+- Latest available price.
+- Absolute price change.
+- Percentage change.
 
-### Required visualizations
+Example layout:
 
-- Revenue growth line chart.
-- Net profit growth chart.
-- EPS historical chart.
-- ROE and ROCE comparison.
-- Debt-to-equity trend.
-- Operating cash flow chart.
-- Shareholding distribution pie chart.
-- Promoter holding trend.
-- FII/DII holding trend.
-- Fundamental score visualization.
+RELIANCE          ₹1,542.30
+                  +1.24%
 
-### Dashboard controls
+TCS               ₹3,210.50
+                  -0.82%
 
-- Company search.
-- NSE/BSE filter.
-- Financial year filter.
-- Quarterly/annual toggle.
-- Consolidated/standalone toggle.
-- Historical comparison.
-- Data source information.
-- Last updated timestamp.
+INFY              ₹1,680.20
+                  +0.65%
 
-Make the dashboard responsive for desktop, tablet and mobile.
+Visual rules:
+- Green for positive movement.
+- Red for negative movement.
+- Neutral color for unchanged movement.
+- Use tabular numerals.
+- Keep price and percentage alignment consistent.
+- Avoid large charts and unnecessary visual elements.
+
+Interactions:
+- Clicking a stock opens its existing stock details/chart page.
+- Provide a View All Watchlist action.
+- Display data timestamps and stale indicators when applicable.
+
+Use existing Zerodha/Kite or configured market-data integrations according to the application's current data architecture.
 
 ---
 
-## 12. Fundamental Research Report Generator
+### 10. Right Bottom – Strategy Performance
 
-Create a report generator that produces:
+Create a compact Algorithmic Strategy Performance widget.
 
-### Company Research Report
+Display:
+- Total active strategies.
+- Combined simulated P&L.
+- Win rate.
+- Completed trades.
+- Running strategies.
 
-1. Company Overview.
-2. Business and Industry Information.
-3. Three-Year Financial Summary.
-4. Quarterly Financial Results.
-5. Financial Ratio Analysis.
-6. Shareholding Pattern.
-7. Promoter Holding Analysis.
-8. FII/DII Investment Trends.
-9. Valuation Analysis.
-10. Fundamental Strengths.
-11. Financial Weaknesses.
-12. Risk Assessment.
-13. Fundamental Score.
-14. Data Sources and Filing References.
+Use subtle performance visualization, such as a tiny sparkline, only if actual historical performance data is available.
 
-### Export formats
+Use:
+- Green for positive simulated performance.
+- Red for negative simulated performance.
+- Neutral styling for strategy counts and metadata.
 
-- PDF.
-- Excel (XLSX).
-- CSV.
+Add a View Algo Dashboard action.
 
-Reports must include reporting dates, units, accounting basis and data source references.
+Important:
+- Separate paper trading performance from live trading performance.
+- Clearly identify whether figures are backtested, paper-traded, or live.
+- Never combine these performance categories without clear labels.
+- Do not display invented win rates or returns.
 
 ---
 
-## 13. Backend Architecture
+### 11. Background and Visual Environment
 
-Implement the module using the existing backend architecture.
+The background is a major design element of this home screen.
 
-Suggested modular structure:
+Preserve and enhance the existing MarketLens background.
 
-fundamental-analysis/
-- models/
-  - CompanyFinancial.js
-  - FinancialStatement.js
-  - FinancialRatio.js
-  - ShareholdingPattern.js
-  - XbrlFiling.js
-  - FundamentalScore.js
-  - FundamentalReport.js
+Preferred appearance:
+- Deep navy-black base.
+- Very subtle radial gradients.
+- Minimal ambient lighting.
+- Subtle particle effects if already supported.
+- Optional slow-moving background effects.
+- No distracting animations.
 
-- controllers/
-  - companyController.js
-  - financialController.js
-  - shareholdingController.js
-  - fundamentalController.js
-  - reportController.js
+The central area should remain mostly free from UI elements.
 
-- services/
-  - CompanyResearchService.js
-  - XbrlExtractionService.js
-  - FinancialNormalizationService.js
-  - FinancialRatioService.js
-  - ShareholdingExtractionService.js
-  - HistoricalAnalysisService.js
-  - FundamentalScoringService.js
-  - FundamentalRiskService.js
-  - FundamentalReportService.js
+The background must remain visible through the center without being covered by large panels or overlays.
 
-- routes/
-  - fundamentalRoutes.js
-
-- utils/
-  - financialCalculations.js
-  - financialValidators.js
-  - xbrlConceptMapper.js
-  - periodNormalizer.js
-
-Adapt these names and locations to the existing repository instead of creating unnecessary duplicate folders.
-
-### API endpoints
-
-Implement or adapt endpoints for:
-
-GET /api/fundamental/company/:symbol
-
-GET /api/fundamental/:symbol/financial-statements
-
-GET /api/fundamental/:symbol/financial-ratios
-
-GET /api/fundamental/:symbol/shareholding
-
-GET /api/fundamental/:symbol/historical-analysis
-
-GET /api/fundamental/:symbol/score
-
-GET /api/fundamental/:symbol/risk-analysis
-
-GET /api/fundamental/:symbol/dashboard
-
-POST /api/fundamental/filings/upload
-
-POST /api/fundamental/:symbol/extract-xbrl
-
-POST /api/fundamental/:symbol/analyze
-
-POST /api/fundamental/:symbol/generate-report
-
-Use existing route conventions and authentication middleware.
+Do not add a large central logo or welcome message.
 
 ---
 
-## 14. MongoDB Data Architecture
+### 12. Interaction and Animation
 
-Create or adapt collections:
+Use subtle, professional animations:
 
-- companies
-- financial_statements
-- financial_metrics
-- financial_ratios
-- shareholding_patterns
-- shareholding_history
-- xbrl_filings
-- fundamental_analysis
-- fundamental_scores
-- analysis_reports
+- Floating panels fade in smoothly.
+- Cards have a slight hover lift.
+- Search focus has a subtle accent transition.
+- Stock price changes can use a brief update highlight.
+- News items have restrained hover states.
+- Clock updates smoothly.
 
-### Database requirements
+Avoid:
+- Excessive motion.
+- Flashing green/red effects.
+- Large scale animations.
+- Heavy continuous animation that affects performance.
 
-- Use appropriate ObjectId references.
-- Create compound indexes for company, financial year and reporting period.
-- Prevent duplicate filing records.
-- Maintain historical financial data.
-- Maintain source filing references.
-- Support incremental updates.
-- Track extraction and validation status.
-- Store calculation version information.
-
-Do not overwrite historical financial records when a new quarter arrives.
+Respect prefers-reduced-motion settings.
 
 ---
 
-## 15. Data Sources and Integration
+### 13. Responsive Design
 
-Prioritize:
+Desktop:
+- Preserve maximum central open space.
+- Keep news and paper trading on the left.
+- Keep watchlist and strategy performance on the right.
 
-1. NSE official corporate filings.
-2. BSE official corporate filings.
-3. Official XBRL/XML documents.
-4. Official company financial statements.
-5. Official shareholding disclosures.
+Laptop:
+- Reduce side panel widths.
+- Keep the center as the priority.
+- Allow compact information density.
 
-External financial data providers may be integrated as optional sources only when legally accessible and available under suitable free usage terms.
+Tablet:
+- Make side panels collapsible.
+- Keep search accessible.
+- Avoid forcing three narrow columns.
 
-### Data-source rules
-
-- Respect API terms and website access policies.
-- Do not bypass authentication or anti-bot restrictions.
-- Do not assume free API access where it is not offered.
-- Track the source and retrieval timestamp.
-- Support manual filing uploads when automatic retrieval is unavailable.
-- Never fabricate missing market or financial data.
-
----
-
-## 16. Integration With Existing MarketLens Modules
-
-Integrate fundamental analysis with existing application features.
-
-### Technical Analysis
-
-Combine fundamental metrics with existing technical indicators.
-
-### News Analysis
-
-Connect company news and announcements with financial performance.
-
-### Company Research Agent
-
-Allow the research agent to use verified fundamental data.
-
-### Stock Recommendation Engine
-
-Use fundamental scores as one input to the existing research and ranking system.
-
-Do not replace the existing technical analysis or news analysis logic.
-
-Provide separate scores for:
-
-- Fundamental Analysis.
-- Technical Analysis.
-- News and Sentiment Analysis.
-- Overall Research Assessment.
-
-Clearly explain that research scores are analytical indicators, not guaranteed returns or personalized investment advice.
+Mobile:
+- Use a compact search and clock arrangement.
+- Convert side panels into expandable sections.
+- Maintain readable stock prices and news headlines.
+- Do not squeeze the desktop layout into a mobile screen.
 
 ---
 
-## 17. Testing and Validation
+### 14. Technical Implementation Requirements
 
-Create comprehensive tests for:
+Use the existing project stack and conventions.
 
-### Financial extraction
+- Reuse existing React components.
+- Reuse existing API services and hooks.
+- Reuse the current theme system.
+- Keep components modular.
+- Avoid unnecessary dependencies.
+- Maintain TypeScript types.
+- Add loading, empty, stale, and error states.
+- Keep data fetching efficient.
+- Prevent unnecessary component re-renders.
+- Maintain accessibility and keyboard navigation.
 
-- Valid XBRL files.
-- Invalid XBRL files.
-- Missing financial tags.
-- Duplicate filings.
-- Revised filings.
-- Different reporting periods.
+Suggested component organization, adapted to the existing repository:
 
-### Financial calculations
+```text
+Home/
+├── HomePage.tsx
+├── components/
+│   ├── GlobalStockSearch.tsx
+│   ├── MarketClock.tsx
+│   ├── MarketNewsPanel.tsx
+│   ├── PaperTradingSummary.tsx
+│   ├── WatchlistPanel.tsx
+│   └── StrategyPerformancePanel.tsx
+└── styles/
+    └── home-dashboard.css
+```
 
-- Revenue growth.
-- Profit growth.
-- EPS growth.
-- ROE.
-- ROCE.
-- P/E.
-- Debt-to-equity.
-- Current ratio.
-- Free cash flow.
-
-### Shareholding analysis
-
-- Promoter holding.
-- FII/FPI changes.
-- DII changes.
-- Pledged shares.
-- Historical quarterly comparisons.
-
-### Application testing
-
-- API functionality.
-- Database persistence.
-- Authentication and authorization.
-- Frontend rendering.
-- Historical data retrieval.
-- Report exports.
-- Existing module compatibility.
-
-Use actual official filing samples or clearly labeled synthetic fixtures for automated tests. Never present synthetic fixtures as actual company financial data.
+Do not create duplicate components if equivalent reusable components already exist.
 
 ---
 
-## 18. Development Execution Phases
+### 15. Final Acceptance Criteria
 
-Implement the module in the following phases.
+The implementation is complete only when:
 
-### Phase 1 – Foundation
+1. The home screen follows the existing MarketLens dark glassmorphism theme.
+2. The global search is positioned at the top center.
+3. The 12-hour clock and date are positioned at the top right.
+4. Exactly five news headlines appear in the left panel.
+5. Paper Trading appears below Market News.
+6. The Watchlist appears on the right.
+7. Strategy Performance appears below Watchlist.
+8. The central background remains maximally unobstructed.
+9. Green and red colors are used consistently for financial movements.
+10. All widgets use real existing application data.
+11. No existing routes or integrations are broken.
+12. The layout works on desktop, laptop, tablet, and mobile.
+13. No fake market data or fabricated strategy performance is introduced.
 
-- Inspect the existing application.
-- Prepare architecture and implementation plan.
-- Create database models.
-- Implement company information module.
-- Create API structure.
+**Final design direction:**
 
-### Phase 2 – Financial Extraction
+Create a clean, premium, dark financial terminal with small floating glass panels around the screen edges and a large, visually attractive, unobstructed central background.
 
-- Implement XBRL/XML parser.
-- Develop concept mapping.
-- Implement financial normalization.
-- Extract P&L, balance sheet and cash flow.
-- Validate historical reporting periods.
-
-### Phase 3 – Shareholding Analysis
-
-- Extract shareholding disclosures.
-- Implement promoter analysis.
-- Implement FII/DII tracking.
-- Develop historical comparisons.
-
-### Phase 4 – Financial Analysis
-
-- Implement financial ratios.
-- Develop three-year comparisons.
-- Implement cash flow analysis.
-- Develop valuation calculations.
-
-### Phase 5 – Intelligence Engine
-
-- Implement fundamental scoring.
-- Develop risk identification.
-- Generate explainable company insights.
-
-### Phase 6 – Frontend Dashboard
-
-- Develop fundamental analysis dashboard.
-- Implement financial charts.
-- Add filters and historical comparisons.
-- Integrate with existing frontend navigation.
-
-### Phase 7 – Reports and Integration
-
-- Implement PDF/XLSX/CSV exports.
-- Integrate with existing research agent.
-- Integrate with technical and news analysis.
-
-### Phase 8 – Testing and Deployment
-
-- Run backend tests.
-- Run frontend tests.
-- Test database operations.
-- Verify complete user workflows.
-- Resolve errors.
-- Verify production build.
-- Update environment configuration and documentation.
-
----
-
-## 19. Final Acceptance Criteria
-
-The feature is complete only when:
-
-1. A user can search for an NSE/BSE company.
-2. The application can retrieve or accept official financial filings.
-3. XBRL/XML files can be parsed and normalized.
-4. Financial statements can be stored in MongoDB.
-5. Three-year financial performance can be compared.
-6. Financial ratios are calculated correctly.
-7. Shareholding patterns can be extracted and analyzed.
-8. Promoter, FII and DII trends are available.
-9. Fundamental scores are calculated using transparent rules.
-10. Financial risks are identified with supporting evidence.
-11. The dashboard displays real validated information.
-12. Reports can be exported.
-13. The existing MarketLens modules continue working.
-14. All major workflows pass automated and manual testing.
-
-### Final Instruction
-
-Work directly inside the existing application repository.
-
-First inspect the project, then prepare the implementation plan, and finally execute the development phase by phase.
-
-Do not stop after creating UI components or placeholder APIs.
-
-Implement the complete backend, database, extraction engine, calculation services, frontend integration and testing.
-
-After implementation, provide:
-
-- Files created.
-- Files modified.
-- Database changes.
-- API documentation.
-- External data source details.
-- Environment variables required.
-- Tests executed and results.
-- Known limitations.
-- Steps to run the complete application.
-
-**Primary Objective: Build a reliable, explainable and data-driven fundamental stock analysis system for Indian NSE/BSE companies, with a strong focus on long-term growth investing.**
+The information panels should support the trading experience without becoming the visual focus. The background and open center must dominate the home screen.

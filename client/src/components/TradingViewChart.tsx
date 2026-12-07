@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export type TradingViewExchange = 'BSE' | 'NSE';
+export type TradingViewExchange = 'BSE' | 'NSE' | 'MCX';
 
 export function toTradingViewSymbol(symbol: string, exchange: TradingViewExchange = 'BSE'): string {
   const clean = symbol.trim().toUpperCase();
@@ -70,14 +70,22 @@ export default function TradingViewChart({
       symbol: tvSymbol,
       interval: tvInterval,
       timezone: 'Asia/Kolkata',
-      theme: 'light',
+      theme: 'dark',
       style: '1',
       locale: 'en',
       allow_symbol_change: true,
       hide_side_toolbar: false,
+      hide_top_toolbar: false,
+      hide_legend: false,
       withdateranges: true,
-      calendar: false,
-      studies: ['STD;VWAP'],
+      details: true,
+      hotlist: true,
+      calendar: true,
+      save_image: true,
+      show_popup_button: true,
+      popup_width: '1200',
+      popup_height: '760',
+      studies: ['STD;VWAP', 'STD;RSI', 'STD;MACD'],
       support_host: 'https://www.tradingview.com',
     });
 

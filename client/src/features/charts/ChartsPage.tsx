@@ -3,6 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import PriceChart, { type PriceReferenceLine } from '../../components/PriceChart';
 import StatGrid from '../../components/StatGrid';
 import StockSearchInput from '../../components/StockSearchInput';
+import type { TradingViewExchange } from '../../components/TradingViewChart';
+import {
+  TradingViewFinancialsWidget,
+  TradingViewIndiaScreenerWidget,
+  TradingViewProfileWidget,
+  TradingViewSymbolInfoWidget,
+  TradingViewTechnicalAnalysisWidget,
+} from '../../components/TradingViewToolWidgets';
 import { useLiveQuotes } from '../../hooks/useLiveQuotes';
 import { api } from '../../lib/api';
 import { changeClass, compactNumber, money, number as formatNumber, relativeTime, signedPercent } from '../../lib/format';
@@ -32,6 +40,8 @@ export default function ChartsPage() {
 
   const [searchValue, setSearchValue] = useState(isIndex ? '' : activeSymbol);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [tvToolTab, setTvToolTab] = useState<'technicals' | 'financials' | 'screener'>('technicals');
+  const [tvToolExchange, setTvToolExchange] = useState<TradingViewExchange>('BSE');
 
   // Risk/Reward & Position Size Calculator state
   const [side, setSide] = useState<'LONG' | 'SHORT'>('LONG');
@@ -42,7 +52,7 @@ export default function ChartsPage() {
   const [targetInput, setTargetInput] = useState('');
   const [plotLevels, setPlotLevels] = useState(true);
 
-  const { quotes, connected, lastAt } = useLiveQuotes([activeSymbol], true, 5000);
+  const { quotes, connected, lastAt } = useLiveQuotes([activeSymbol], true, 1500);
   const quote = quotes[activeSymbol] ?? null;
 
   useEffect(() => {
@@ -153,7 +163,7 @@ export default function ChartsPage() {
             <p className="eyebrow">Live Candlestick Desk</p>
             <h1>
               {indexLabel ? `${indexLabel} ` : ''}
-              <span>{activeSymbol}</span>{' '}
+              <span className="symbol-chip">{activeSymbol}</span>{' '}
               {quote?.price != null && (
                 <span className={changeClass(quote.change_pct)}>
                   {formatDisplayPrice(quote.price, isIndex)}{' '}
@@ -314,9 +324,9 @@ export default function ChartsPage() {
               >
                 Use LTP
               </button>
-              <label className="checkbox small" title="Plots Entry, Stop, and Target lines in MarketLens OHLCV chart mode">
+              <label className="checkbox small" title="Plots Entry, Stop, and Target lines directly on the TradingView API chart">
                 <input type="checkbox" checked={plotLevels} onChange={(e) => setPlotLevels(e.target.checked)} />
-                Plot on MarketLens chart
+                Plot on TradingView chart
               </label>
             </div>
           </div>
@@ -418,7 +428,7 @@ export default function ChartsPage() {
               </div>
               <div className="planner-metric">
                 <small>Expected Profit</small>
-                <strong className="positive">
+                <strong className={plan.expectedProfit == null ? 'neutral' : plan.expectedProfit >= 0 ? 'positive' : 'negative'}>
                   {plan.expectedProfit != null ? money(plan.expectedProfit) : '—'}
                 </strong>
               </div>
@@ -426,6 +436,90 @@ export default function ChartsPage() {
           )}
         </section>
       )}
+
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">TradingView Tool Suite</p>
+            <h2>Technicals, Financials &amp; India Market Screener</h2>
+            <p className="muted">
+              Official TradingView Technical Analysis gauges, Symbol Info, Financials, Company Profile, and NSE/BSE Screener.
+            </p>
+          </div>
+          <div className="chart-action-btns">
+            {!isIndex && (
+              <div className="segmented" role="group" aria-label="TradingView widget exchange">
+                <button
+                  type="button"
+                  className={tvToolExchange === 'BSE' ? 'active' : ''}
+                  onClick={() => setTvToolExchange('BSE')}
+                >
+                  BSE
+                </button>
+                <button
+                  type="button"
+                  className={tvToolExchange === 'NSE' ? 'active' : ''}
+                  onClick={() => setTvToolExchange('NSE')}
+                >
+                  NSE
+                </button>
+              </div>
+            )}
+            <div className="segmented" role="group" aria-label="TradingView tool views">
+              <button
+                type="button"
+                className={tvToolTab === 'technicals' ? 'active' : ''}
+                onClick={() => setTvToolTab('technicals')}
+              >
+                Technical Gauge
+              </button>
+              <button
+                type="button"
+                className={tvToolTab === 'financials' ? 'active' : ''}
+                onClick={() => setTvToolTab('financials')}
+              >
+                Financials &amp; Profile
+              </button>
+              <button
+                type="button"
+                className={tvToolTab === 'screener' ? 'active' : ''}
+                onClick={() => setTvToolTab('screener')}
+              >
+                India Screener
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {tvToolTab === 'technicals' && (
+          <div className="tv-tools-grid">
+            <div className="tv-tool-panel">
+              <TradingViewSymbolInfoWidget symbol={activeSymbol} exchange={tvToolExchange} height={200} />
+              <TradingViewProfileWidget symbol={activeSymbol} exchange={tvToolExchange} height={280} />
+            </div>
+            <div className="tv-tool-panel">
+              <TradingViewTechnicalAnalysisWidget symbol={activeSymbol} exchange={tvToolExchange} interval="5m" height={490} />
+            </div>
+          </div>
+        )}
+
+        {tvToolTab === 'financials' && (
+          <div className="tv-tools-grid">
+            <div className="tv-tool-panel">
+              <TradingViewFinancialsWidget symbol={activeSymbol} exchange={tvToolExchange} height={500} />
+            </div>
+            <div className="tv-tool-panel">
+              <TradingViewProfileWidget symbol={activeSymbol} exchange={tvToolExchange} height={500} />
+            </div>
+          </div>
+        )}
+
+        {tvToolTab === 'screener' && (
+          <div className="chart-wrap">
+            <TradingViewIndiaScreenerWidget height={520} />
+          </div>
+        )}
+      </section>
     </div>
   );
 }

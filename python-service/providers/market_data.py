@@ -120,8 +120,13 @@ def _fetch_market_pack_uncached(symbol):
     hist = t.history(period="1y", auto_adjust=False)
     if hist is None or hist.empty:
         raise ValueError("No market data returned. Check the NSE/BSE ticker and data provider.")
+    try:
+        annual_price_history = t.history(period="5y", interval="1d", auto_adjust=False)
+    except Exception:
+        annual_price_history = None
     try: info = t.get_info() or {}
     except Exception: info = {}
+    info_shares_outstanding = num(info.get("sharesOutstanding"))
     income = t.financials
     balance = t.balance_sheet
     cash = t.cashflow
@@ -131,7 +136,7 @@ def _fetch_market_pack_uncached(symbol):
     except Exception: quarterly_balance = None
     try: quarterly_cash = t.quarterly_cashflow
     except Exception: quarterly_cash = None
-    dates = list(income.columns[:3]) if income is not None and not income.empty else []
+    dates = list(income.columns[:5]) if income is not None and not income.empty else []
     price = num(hist["Close"].dropna().iloc[-1])
     close = hist["Close"].dropna()
     prev = num(close.iloc[-2]) if len(close) > 1 else None
@@ -173,6 +178,63 @@ def _fetch_market_pack_uncached(symbol):
             "tax_expense": tax, "net_income": net_income,
             "basic_eps_reported": basic_eps, "diluted_eps_reported": diluted_eps,
             "weighted_avg_basic_shares": basic_shares, "weighted_avg_diluted_shares": diluted_shares
+        })
+    balance_dates = list(balance.columns[:5]) if balance is not None and not balance.empty else []
+    annual_balance_sheet = []
+    for dt in balance_dates:
+        annual_balance_sheet.append({
+            "period": str(dt.date()) if hasattr(dt, "date") else str(dt),
+            "cash_and_equivalents": value_at(balance, ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"], dt),
+            "current_assets": value_at(balance, ["Current Assets"], dt),
+            "total_assets": value_at(balance, ["Total Assets"], dt),
+            "current_liabilities": value_at(balance, ["Current Liabilities"], dt),
+            "total_liabilities": value_at(balance, ["Total Liabilities Net Minority Interest", "Total Liabilities"], dt),
+            "current_debt": value_at(balance, ["Current Debt", "Current Debt And Capital Lease Obligation"], dt),
+            "long_term_debt": value_at(balance, ["Long Term Debt", "Long Term Debt And Capital Lease Obligation"], dt),
+            "total_debt": value_at(balance, ["Total Debt", "Long Term Debt"], dt),
+            "ordinary_shares_outstanding": value_at(balance, ["Ordinary Shares Number", "Share Issued", "Common Stock Shares Outstanding"], dt),
+            "net_worth": value_at(balance, ["Stockholders Equity", "Total Equity Gross Minority Interest"], dt),
+        })
+        if annual_balance_sheet[-1]["net_worth"] is None:
+            assets = annual_balance_sheet[-1]["total_assets"]
+            liabilities = value_at(balance, ["Total Liabilities Net Minority Interest", "Total Liabilities"], dt)
+            if assets is not None and liabilities is not None:
+                annual_balance_sheet[-1]["net_worth"] = assets - liabilities
+                annual_balance_sheet[-1]["net_worth_source"] = "Derived: total assets minus total liabilities"
+    # Add period-specific derived ratios using the last available close on/before
+    # each report date. The source may return fewer than five fiscal years.
+    annual_balance_by_period = {row["period"]: row for row in annual_balance_sheet}
+    for index, row in enumerate(pnl):
+        bs = annual_balance_by_period.get(row["period"], {})
+        net_worth = bs.get("net_worth")
+        prior_bs = next((candidate for candidate in annual_balance_sheet if candidate.get("period", "") < row["period"]), None)
+        prior_net_worth = prior_bs.get("net_worth") if prior_bs else None
+        eps = row.get("basic_eps_reported")
+        if eps is None and row.get("net_income") is not None and row.get("weighted_avg_basic_shares"):
+            eps = row["net_income"] / row["weighted_avg_basic_shares"]
+        period_price = None
+        if annual_price_history is not None and not annual_price_history.empty:
+            try:
+                period_end = pd.Timestamp(row["period"])
+                price_index = annual_price_history.index
+                if getattr(price_index, "tz", None) is not None:
+                    price_index = price_index.tz_localize(None)
+                eligible = annual_price_history.loc[price_index <= period_end]
+                if not eligible.empty:
+                    period_price = num(eligible["Close"].iloc[-1])
+            except Exception:
+                pass
+        shares_for_book = row.get("weighted_avg_basic_shares") or bs.get("ordinary_shares_outstanding") or info_shares_outstanding or (market_cap / price if market_cap and price else None)
+        book_per_share = net_worth / shares_for_book if net_worth is not None and shares_for_book else None
+        row.update({
+            "net_worth": net_worth,
+            "book_value_per_share": book_per_share,
+            "period_end_price": period_price,
+            "market_cap_period_end_derived": period_price * row["weighted_avg_basic_shares"] if period_price is not None and row.get("weighted_avg_basic_shares") else None,
+            "pe_period_end_derived": period_price / eps if period_price is not None and eps is not None and eps > 0 else None,
+            "pb_period_end_derived": period_price / book_per_share if period_price is not None and book_per_share is not None and book_per_share > 0 else None,
+            "roe_pct": row["net_income"] / ((net_worth + prior_net_worth) / 2) * 100 if row.get("net_income") is not None and net_worth is not None and prior_net_worth is not None and net_worth + prior_net_worth != 0 else None,
+            "debt_to_equity": bs.get("total_debt") / net_worth if bs.get("total_debt") is not None and net_worth else None,
         })
     # Quarterly statement history is separate from annual statements; provider coverage varies by issuer.
     quarterly_results = []
@@ -217,6 +279,11 @@ def _fetch_market_pack_uncached(symbol):
     latest_date = dates[0] if dates else None
     net_income = value_at(income, ["Net Income", "Net Income Common Stockholders"], latest_date) if latest_date is not None else None
     basic_shares = value_at(income, ["Basic Average Shares"], latest_date) if latest_date is not None else None
+    statement_shares = first_value(balance, ["Ordinary Shares Number", "Share Issued", "Common Stock Shares Outstanding"])
+    shares_outstanding = info_shares_outstanding or statement_shares or (market_cap / price if market_cap and price else None)
+    shares_source = "Provider shares outstanding" if info_shares_outstanding is not None else "Balance sheet shares outstanding" if statement_shares is not None else "Derived: market capitalization / latest price" if shares_outstanding is not None else None
+    if basic_shares is None:
+        basic_shares = shares_outstanding
     diluted_shares = value_at(income, ["Diluted Average Shares"], latest_date) if latest_date is not None else None
     pref_dividends = value_at(income, ["Preferred Stock Dividends", "Preferred Dividends"], latest_date) if latest_date is not None else 0
     pref_dividends = pref_dividends or 0
@@ -234,6 +301,12 @@ def _fetch_market_pack_uncached(symbol):
     total_assets = first_value(balance, ["Total Assets"])
     current_liabilities = first_value(balance, ["Current Liabilities"])
     equity_latest = first_value(balance, ["Stockholders Equity", "Total Equity Gross Minority Interest"])
+    equity_source = "Reported shareholders' equity"
+    if equity_latest is None and total_assets is not None:
+        total_liabilities = first_value(balance, ["Total Liabilities Net Minority Interest", "Total Liabilities"])
+        if total_liabilities is not None:
+            equity_latest = total_assets - total_liabilities
+            equity_source = "Derived: total assets minus total liabilities"
     equity_dates = list(balance.columns[:2]) if balance is not None and not balance.empty else []
     equity_values = [value_at(balance, ["Stockholders Equity", "Total Equity Gross Minority Interest"], d) for d in equity_dates]
     avg_equity = sum(equity_values)/len(equity_values) if len(equity_values) == 2 and all(x is not None for x in equity_values) else equity_latest
@@ -302,8 +375,18 @@ def _fetch_market_pack_uncached(symbol):
             news.append(item); news_seen.add(title.lower())
     news = news[:40]
 
+    book_value_per_share = equity_latest / shares_outstanding if equity_latest is not None and shares_outstanding else None
     fundamentals = {
+        "annual_pnl": pnl,
         "three_year_pnl": pnl,
+        "annual_balance_sheet": annual_balance_sheet,
+        "net_worth": equity_latest,
+        "net_worth_source": equity_source if equity_latest is not None else None,
+        "book_value_per_share": book_value_per_share,
+        "shares_outstanding": shares_outstanding,
+        "shares_outstanding_source": shares_source,
+        "book_value_source": f"Net worth / shares outstanding ({shares_source})" if book_value_per_share is not None else None,
+        "eps_source": "Reported basic EPS" if reported_basic is not None else f"Derived from net income / available share count ({shares_source})" if basic_eps is not None else None,
         "quarterly_results": quarterly_results,
         "quarterly_statement_periods": [x["period"] for x in quarterly_results],
         "dividends": {"events": dividend_events, "annual_calendar_totals": annual_dividends,

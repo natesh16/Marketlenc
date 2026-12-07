@@ -50,7 +50,11 @@ export default function IndiaTickerBar() {
             {data?.fetched_at && (
               <small className="muted">
                 {relativeTime(data.fetched_at)}
-                {data.delay_seconds ? ` · ~${Math.round(data.delay_seconds / 60)}m delay` : ''}
+                {data.delay_seconds === 0
+                  ? ' · Real-time'
+                  : data.delay_seconds
+                    ? ` · ~${Math.round(data.delay_seconds / 60)}m delay`
+                    : ''}
               </small>
             )}
           </div>

@@ -60,6 +60,22 @@ export class ApiError extends Error {
   }
 }
 
+function readableErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (Array.isArray(value)) {
+    const messages = value.map(readableErrorMessage).filter((message): message is string => Boolean(message));
+    return messages.length ? messages.join('; ') : undefined;
+  }
+  if (value && typeof value === 'object') {
+    const payload = value as Record<string, unknown>;
+    for (const key of ['message', 'detail', 'error', 'reason']) {
+      const message = readableErrorMessage(payload[key]);
+      if (message) return message;
+    }
+  }
+  return undefined;
+}
+
 function parseRetryAfterMs(response: Response, body: any): number | undefined {
   const fromBody = Number(body?.error?.retryAfterSeconds);
   if (Number.isFinite(fromBody) && fromBody > 0) return fromBody * 1000;
@@ -90,7 +106,9 @@ async function parse<T>(response: Response): Promise<T> {
     throw new ApiError(
       response.status,
       error.code || 'request_failed',
-      error.message || body?.detail || `Request failed with HTTP ${response.status}`,
+      readableErrorMessage(error.message) ||
+        readableErrorMessage(body?.detail) ||
+        `Request failed with HTTP ${response.status}`,
       error.details,
       retryAfterMs,
     );

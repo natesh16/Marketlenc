@@ -73,8 +73,14 @@ export async function fetchQuotes(
   );
 }
 
-export async function fetchCandles(symbol: string, interval: string, range: string) {
+export async function fetchCandles(
+  symbol: string,
+  interval: string,
+  range: string,
+  options: { force?: boolean } = {},
+) {
   const params = new URLSearchParams({ interval, range });
+  if (options.force) params.set('force', 'true');
   return request<{ candles: Array<{ t: string; o: number; h: number; l: number; c: number; v: number | null }> }>(
     `/internal/quotes/${encodeURIComponent(symbol)}/candles?${params.toString()}`,
     {},
@@ -115,6 +121,81 @@ export async function fetchMarketStatus() {
 export async function fetchIndiaOverview(refresh = false) {
   const qs = refresh ? '?refresh=true' : '';
   return request<IndiaOverviewPayload>(`/internal/market/india-overview${qs}`, {}, 20_000);
+}
+
+export async function runPythonAlgoBacktest(payload: Record<string, unknown>) {
+  return request<Record<string, unknown>>(
+    '/internal/algo/backtest',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    45_000,
+  );
+}
+
+export async function runPythonAlgoOptimize(payload: Record<string, unknown>) {
+  return request<Record<string, unknown>>(
+    '/internal/algo/optimize',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    60_000,
+  );
+}
+
+export async function evaluatePythonAlgoStrategy(payload: Record<string, unknown>) {
+  return request<Record<string, unknown>>(
+    '/internal/algo/evaluate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    25_000,
+  );
+}
+
+export async function visualizePythonAlgoStrategy(payload: Record<string, unknown>) {
+  return request<Record<string, unknown>>(
+    '/internal/algo/visualize',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    45_000,
+  );
+}
+
+export async function runPythonSmaScanner(payload: {
+  shortSma: number;
+  longSma: number;
+  lookbackDays: number;
+  maxStocks: number;
+}) {
+  return request<Record<string, unknown>>(
+    '/internal/algo/sma-scanner',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    60_000,
+  );
+}
+
+export async function fetchPythonGoldOverview(timeframe = '5m', refresh = false) {
+  const params = new URLSearchParams({ timeframe, refresh: String(refresh) });
+  return request<Record<string, any>>(`/internal/gold/overview?${params}`, {}, 60_000);
+}
+
+export async function fetchPythonGoldNews(refresh = false, limit = 20) {
+  const params = new URLSearchParams({ refresh: String(refresh), limit: String(limit) });
+  return request<Record<string, any>>(`/internal/gold/news?${params}`, {}, 35_000);
 }
 
 import type { NewsSentiment, SentimentSummary } from './market/newsSentiment.js';

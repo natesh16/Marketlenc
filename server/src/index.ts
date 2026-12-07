@@ -16,7 +16,11 @@ import monitorRoutes from './services/monitoring/monitorRoutes.js';
 import configRoutes from './services/config/configRoutes.js';
 import fundamentalRoutes from './services/fundamental/fundamentalRoutes.js';
 import intradayRoutes from './services/market/intradayRoutes.js';
+import goldRoutes from './services/gold/goldRoutes.js';
+import { startGoldAlertScheduler, stopGoldAlertScheduler } from './services/gold/goldAlertScheduler.js';
 import authRoutes from './services/auth/authRoutes.js';
+import algoRoutes from './algo-trading/routes/algoRoutes.js';
+import { startTradingScheduler, stopTradingScheduler } from './algo-trading/workers/TradingSchedulerService.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFound, requestId, requestLogger } from './middleware/errors.js';
 import { isRateLimitExempt } from './middleware/rateLimit.js';
@@ -137,6 +141,9 @@ app.use('/api/v1/monitor', requireAuth, monitorRoutes);
 app.use('/api/v1/config', requireAuth, configRoutes);
 app.use('/api/v1/fundamental', requireAuth, fundamentalRoutes);
 app.use('/api/v1/intraday', requireAuth, intradayRoutes);
+app.use('/api/v1/gold', requireAuth, goldRoutes);
+app.use('/api/v1/algo-trading', requireAuth, algoRoutes);
+app.use('/api/v1/algo', requireAuth, algoRoutes);
 
 // Serve the built React application when it is present. In local development
 // Vite serves the client on port 5173 and proxies /api to this server.
@@ -172,7 +179,9 @@ async function start() {
 
   await researchQueue.start();
   startAlertScheduler();
+  startGoldAlertScheduler();
   startDataCleanupScheduler();
+  startTradingScheduler();
 
   const server = app.listen(env.API_PORT, () => {
     logger.info('api_listening', { port: env.API_PORT, env: env.NODE_ENV, version });
@@ -193,7 +202,9 @@ async function start() {
     server.closeIdleConnections?.();
     await researchQueue.stop();
     stopAlertScheduler();
+    stopGoldAlertScheduler();
     stopDataCleanupScheduler();
+    stopTradingScheduler();
     await mongoose.disconnect().catch(() => undefined);
     clearTimeout(force);
     logger.info('shutdown_complete');

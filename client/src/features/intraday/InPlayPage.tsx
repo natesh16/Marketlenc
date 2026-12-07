@@ -433,7 +433,7 @@ export default function InPlayPage() {
             height={380}
             defaultRange="1d"
             defaultInterval="5m"
-            defaultEngine="ohlcv"
+            defaultEngine="tradingview"
             referenceLines={chartReferenceLines}
           />
 

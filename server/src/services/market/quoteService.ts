@@ -236,8 +236,8 @@ export async function getCandles(
 
   let pending = options.force ? undefined : inFlightCandles.get(key);
   if (!pending) {
-    const ttlMs = safeInterval === '1m' ? 15_000 : safeInterval === '1h' || safeInterval === '1d' ? 120_000 : 30_000;
-    pending = fetchCandles(providerSymbol(base), safeInterval, safeRange)
+    const ttlMs = safeInterval === '1h' || safeInterval === '1d' ? 15_000 : 2_000;
+    pending = fetchCandles(providerSymbol(base), safeInterval, safeRange, { force: options.force })
       .then((payload) => {
         const result = { ...payload, symbol: base, interval: safeInterval, range: safeRange, cache: 'miss' };
         if (candleCache.size >= 200) {

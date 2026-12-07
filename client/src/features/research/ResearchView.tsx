@@ -86,7 +86,7 @@ export default function ResearchView({ result }: { result: ResearchResult }) {
 
       {tab === 'overview' && (
         <>
-          <PriceChart symbol={result.symbol} defaultRange="6mo" defaultInterval="1d" defaultEngine="ohlcv" />
+          <PriceChart symbol={result.symbol} defaultRange="6mo" defaultInterval="1d" defaultEngine="tradingview" />
 
           <section className="card">
             <div className="section-head">

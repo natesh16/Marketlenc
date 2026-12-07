@@ -50,9 +50,9 @@ export function istNow(date = new Date()) {
 
 export function quoteTtlMs(): number {
   const { state } = istNow();
-  if (state === 'OPEN') return Math.max(3000, env.QUOTE_POLL_INTERVAL_MS);
-  if (state === 'PRE_OPEN') return 60_000;
-  return 300_000;
+  if (state === 'OPEN') return Math.max(1000, Math.min(2000, env.QUOTE_POLL_INTERVAL_MS));
+  if (state === 'PRE_OPEN') return 15_000;
+  return 60_000;
 }
 
 export function screenerTtlMs(): number {

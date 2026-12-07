@@ -32,6 +32,15 @@ class MarketLensEvents extends EventEmitter {
     this.on('alert_monitor', listener);
     return () => this.off('alert_monitor', listener);
   }
+
+  emitAlgo(payload: Record<string, unknown>) {
+    this.emit('algo', payload);
+  }
+
+  onAlgo(listener: (payload: Record<string, unknown>) => void) {
+    this.on('algo', listener);
+    return () => this.off('algo', listener);
+  }
 }
 
 export const eventBus = new MarketLensEvents();

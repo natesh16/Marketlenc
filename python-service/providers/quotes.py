@@ -19,19 +19,87 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import pandas as pd
+import requests
 import yfinance as yf
 
 from providers.market_clock import market_state, now_utc, quote_ttl_seconds, technicals_ttl_seconds
+from providers.tradingview_feed import fetch_tv_candles, fetch_tv_quotes
 
 _LOCK = threading.Lock()
 _SYMBOL_LOCKS: dict[str, threading.Lock] = {}
 _RATE_LIMITED_UNTIL = 0.0
 _QUOTE_CACHE: dict[str, tuple[float, dict]] = {}
+_CANDLE_CACHE: dict[str, tuple[float, dict]] = {}
 _TECH_CACHE: dict[str, tuple[float, dict]] = {}
 _DELAY_SECONDS = int(os.getenv("MARKET_DATA_DELAY_SECONDS", "900"))
 _PROVIDER = "Yahoo Finance via yfinance (unofficial, delayed)"
 _ALLOWED_INTERVALS = {"1m", "5m", "15m", "30m", "1h", "1d"}
 _ALLOWED_RANGES = {"1d", "5d", "1mo", "3mo", "6mo", "1y"}
+_UPSTOX_BASE = "https://api.upstox.com/v2"
+_UPSTOX_INSTRUMENTS: dict[str, tuple[float, str]] = {}
+
+
+def _use_tradingview() -> bool:
+    return os.getenv("MARKET_DATA_PROVIDER", "tradingview").strip().lower() == "tradingview"
+
+
+def _upstox_enabled() -> bool:
+    return os.getenv("MARKET_DATA_PROVIDER", "tradingview").strip().lower() == "upstox"
+
+
+def _upstox_headers() -> dict[str, str]:
+    token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
+    if not token:
+        raise ValueError("Set UPSTOX_ACCESS_TOKEN to use Upstox market data")
+    return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+
+
+def _upstox_instrument_key(ticker: str) -> str:
+    cached = _UPSTOX_INSTRUMENTS.get(ticker)
+    if cached and time.time() - cached[0] < 86400:
+        return cached[1]
+    symbol = ticker.rsplit(".", 1)[0]
+    response = requests.get(f"{_UPSTOX_BASE}/instruments/search", params={
+        "query": symbol, "exchanges": "NSE", "segments": "EQ", "records": 30,
+    }, headers=_upstox_headers(), timeout=12)
+    response.raise_for_status()
+    rows = response.json().get("data", [])
+    match = next((row for row in rows if row.get("trading_symbol", "").upper() == symbol.upper()
+                  and row.get("segment") == "NSE_EQ"), None)
+    if not match:
+        raise ValueError(f"Upstox could not find NSE equity instrument {symbol}")
+    key = match["instrument_key"]
+    _UPSTOX_INSTRUMENTS[ticker] = (time.time(), key)
+    return key
+
+
+def _upstox_quotes(tickers: list[str]) -> dict[str, dict]:
+    keys = {ticker: _upstox_instrument_key(ticker) for ticker in tickers}
+    response = requests.get(f"{_UPSTOX_BASE}/market-quote/quotes", params={
+        "instrument_key": ",".join(keys.values()),
+    }, headers=_upstox_headers(), timeout=15)
+    response.raise_for_status()
+    payload = response.json().get("data", {})
+    by_key = {item.get("instrument_token"): item for item in payload.values()}
+    results = {}
+    for ticker, key in keys.items():
+        item = by_key.get(key)
+        if not item:
+            continue
+        ohlc = item.get("ohlc") or {}
+        ltp = _num(item.get("last_price"))
+        close = _num(ohlc.get("close"))
+        change = ltp - close if ltp is not None and close is not None else None
+        results[ticker] = {
+            "symbol": ticker, "price": _round(ltp), "previous_close": _round(close),
+            "change": _round(change), "change_pct": _round(change / close * 100 if change is not None and close else None),
+            "day_open": _round(ohlc.get("open")), "day_high": _round(ohlc.get("high")),
+            "day_low": _round(ohlc.get("low")), "volume": item.get("volume"),
+            "currency": "INR", "market_state": market_state(), "provider": "Upstox API",
+            "provider_detail": "Upstox Full Market Quotes API", "delay_seconds": 0,
+            "as_of": now_utc().isoformat(), "is_stale": False, "cache": "miss",
+        }
+    return results
 
 
 def normalize_symbol(symbol: str) -> str:
@@ -241,6 +309,31 @@ def _quote_one(symbol: str, include_technicals: bool = True, max_age_seconds: in
 
 
 def get_quote(symbol: str, include_technicals: bool = True, max_age_seconds: int | None = None) -> dict:
+    ticker = normalize_symbol(symbol)
+    cache_key = ticker if include_technicals else f"lite:{ticker}"
+    cached = _cache_get(_QUOTE_CACHE, cache_key, max_age_seconds=max_age_seconds)
+    if cached is not None:
+        return {**cached, "cache": "hit"}
+    if _upstox_enabled():
+        try:
+            quote = _upstox_quotes([ticker]).get(ticker)
+            if quote and quote.get("price") is not None:
+                if include_technicals:
+                    tech = _technicals(ticker)
+                    quote.update(tech)
+                _cache_put(_QUOTE_CACHE, cache_key, {k: v for k, v in quote.items() if k != "cache"})
+                return quote
+        except Exception:
+            pass
+    if _use_tradingview():
+        try:
+            tv_map = fetch_tv_quotes([ticker], market_state())
+            tv_quote = tv_map.get(ticker)
+            if tv_quote and tv_quote.get("price") is not None:
+                _cache_put(_QUOTE_CACHE, cache_key, {k: v for k, v in tv_quote.items() if k != "cache"})
+                return tv_quote
+        except Exception:
+            pass
     return _quote_one(symbol, include_technicals=include_technicals, max_age_seconds=max_age_seconds)
 
 
@@ -261,17 +354,53 @@ def get_quotes(
             unique.append(ticker)
     if not unique:
         return []
-    results = []
-    with ThreadPoolExecutor(max_workers=min(8, len(unique))) as pool:
-        futures = {
-            pool.submit(_quote_one_safe, ticker, include_technicals, max_age_seconds): ticker
-            for ticker in unique
-        }
-        for future, ticker in futures.items():
-            results.append(future.result())
-    order = {symbol: index for index, symbol in enumerate(unique)}
-    results.sort(key=lambda item: order.get(item.get("symbol"), 999))
-    return results
+
+    by_symbol: dict[str, dict] = {}
+    missing: list[str] = []
+    for ticker in unique:
+        cache_key = ticker if include_technicals else f"lite:{ticker}"
+        cached = _cache_get(_QUOTE_CACHE, cache_key, max_age_seconds=max_age_seconds)
+        if cached is not None:
+            by_symbol[ticker] = {**cached, "cache": "hit"}
+        else:
+            missing.append(ticker)
+
+    if missing and _use_tradingview():
+        try:
+            tv_map = fetch_tv_quotes(missing, market_state())
+            for ticker, tv_quote in tv_map.items():
+                if tv_quote and tv_quote.get("price") is not None:
+                    by_symbol[ticker] = tv_quote
+                    cache_key = ticker if include_technicals else f"lite:{ticker}"
+                    _cache_put(_QUOTE_CACHE, cache_key, {k: v for k, v in tv_quote.items() if k != "cache"})
+            missing = [ticker for ticker in missing if ticker not in by_symbol]
+        except Exception:
+            pass
+
+    if missing and _upstox_enabled():
+        try:
+            upstox_map = _upstox_quotes(missing)
+            for ticker, quote in upstox_map.items():
+                if quote.get("price") is not None:
+                    if include_technicals:
+                        quote.update(_technicals(ticker))
+                    by_symbol[ticker] = quote
+                    cache_key = ticker if include_technicals else f"lite:{ticker}"
+                    _cache_put(_QUOTE_CACHE, cache_key, {k: v for k, v in quote.items() if k != "cache"})
+            missing = [ticker for ticker in missing if ticker not in by_symbol]
+        except Exception:
+            pass
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
+            futures = {
+                pool.submit(_quote_one_safe, ticker, include_technicals, max_age_seconds): ticker
+                for ticker in missing
+            }
+            for future, ticker in futures.items():
+                by_symbol[ticker] = future.result()
+
+    return [by_symbol[ticker] for ticker in unique if ticker in by_symbol]
 
 
 def _quote_one_safe(ticker: str, include_technicals: bool = True, max_age_seconds: int | None = None) -> dict:
@@ -285,12 +414,33 @@ def _quote_one_safe(ticker: str, include_technicals: bool = True, max_age_second
         }
 
 
-def get_candles(symbol: str, interval: str = "5m", range_: str = "1d") -> dict:
+def get_candles(symbol: str, interval: str = "5m", range_: str = "1d", force: bool = False) -> dict:
     ticker = normalize_symbol(symbol)
     interval = interval if interval in _ALLOWED_INTERVALS else "5m"
     range_ = range_ if range_ in _ALLOWED_RANGES else "1d"
     if interval == "1m" and range_ not in ("1d", "5d"):
         range_ = "1d"
+
+    cache_key = f"{ticker}:{interval}:{range_}"
+    candle_ttl = 2.0 if interval in ("1m", "5m") else 5.0
+    if not force:
+        with _LOCK:
+            hit = _CANDLE_CACHE.get(cache_key)
+        if hit and (time.time() - hit[0]) < candle_ttl:
+            return {**hit[1], "cache": "hit"}
+
+    if _use_tradingview():
+        try:
+            tv_payload = fetch_tv_candles(ticker, interval=interval, range_=range_)
+            result = {**tv_payload, "symbol": ticker, "market_state": market_state()}
+            with _LOCK:
+                if len(_CANDLE_CACHE) >= 200:
+                    _CANDLE_CACHE.pop(next(iter(_CANDLE_CACHE)), None)
+                _CANDLE_CACHE[cache_key] = (time.time(), result)
+            return {**result, "cache": "miss"}
+        except Exception:
+            pass
+
     history = yf.Ticker(ticker).history(period=range_, interval=interval, auto_adjust=False, prepost=False)
     if history is None or history.empty:
         raise ValueError(f"No {interval} candles returned for {ticker}")
@@ -312,19 +462,34 @@ def get_candles(symbol: str, interval: str = "5m", range_: str = "1d") -> dict:
             continue
     if not candles:
         raise ValueError(f"No valid {interval} OHLC candles returned for {ticker}")
-    return {
+    result = {
         "symbol": ticker, "interval": interval, "range": range_, "candles": candles,
         "count": len(candles), "market_state": market_state(),
         "provider": _PROVIDER, "delay_seconds": _DELAY_SECONDS,
         "as_of": now_utc().isoformat(), "is_stale": False,
     }
+    with _LOCK:
+        if len(_CANDLE_CACHE) >= 200:
+            _CANDLE_CACHE.pop(next(iter(_CANDLE_CACHE)), None)
+        _CANDLE_CACHE[cache_key] = (time.time(), result)
+    return {**result, "cache": "miss"}
 
 
 def provider_status() -> dict:
+    tv_active = _use_tradingview()
+    provider_mode = os.getenv("MARKET_DATA_PROVIDER", "tradingview").strip().lower()
+    if provider_mode == "upstox":
+        return {
+            "provider": "Upstox API" if os.getenv("UPSTOX_ACCESS_TOKEN", "").strip() else "Upstox API (token required)",
+            "mode": provider_mode, "configured": bool(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()),
+            "delay_seconds": 0, "quote_cache_ttl_seconds": quote_ttl_seconds(),
+            "technicals_cache_ttl_seconds": technicals_ttl_seconds(),
+            "as_of": datetime.now(tz=timezone.utc).isoformat(),
+        }
     return {
-        "provider": _PROVIDER,
-        "mode": os.getenv("MARKET_DATA_PROVIDER", "yahoo"),
-        "delay_seconds": _DELAY_SECONDS,
+        "provider": "TradingView Chart & Scanner API (with Yahoo fallback)" if tv_active else _PROVIDER,
+        "mode": os.getenv("MARKET_DATA_PROVIDER", "tradingview"),
+        "delay_seconds": None if tv_active else _DELAY_SECONDS,
         "quote_cache_ttl_seconds": quote_ttl_seconds(),
         "technicals_cache_ttl_seconds": technicals_ttl_seconds(),
         "as_of": datetime.now(tz=timezone.utc).isoformat(),
@@ -393,15 +558,63 @@ def get_india_overview(force: bool = False) -> dict:
             return {**cached, "cache": "hit"}
 
     all_meta = _INDIA_INDICES + _INDIA_BENCHMARKS
-    with ThreadPoolExecutor(max_workers=min(8, len(all_meta))) as pool:
-        fetched = list(pool.map(lambda meta: _fetch_overview_item(meta, force=force), all_meta))
+    tv_quotes: dict[str, dict] = {}
+    if _use_tradingview():
+        try:
+            tv_quotes = fetch_tv_quotes([m["symbol"] for m in all_meta], market_state())
+        except Exception:
+            tv_quotes = {}
+
+    def _resolve_item(meta: dict) -> dict:
+        sym = meta["symbol"]
+        tv_q = tv_quotes.get(sym)
+        if tv_q and tv_q.get("price") is not None:
+            return {
+                "symbol": meta["label"],
+                "ticker": sym,
+                "exchange": meta["exchange"],
+                "kind": meta["kind"],
+                "price": tv_q.get("price"),
+                "previous_close": tv_q.get("previous_close"),
+                "change": tv_q.get("change"),
+                "change_pct": tv_q.get("change_pct"),
+                "day_high": tv_q.get("day_high"),
+                "day_low": tv_q.get("day_low"),
+                "as_of": tv_q.get("as_of"),
+                "is_stale": bool(tv_q.get("is_stale")),
+                "_delay_seconds": tv_q.get("delay_seconds"),
+            }
+        return _fetch_overview_item(meta, force=force)
+
+    missing_meta = [m for m in all_meta if not (tv_quotes.get(m["symbol"]) and tv_quotes[m["symbol"]].get("price") is not None)]
+    fallback_items: dict[str, dict] = {}
+    if missing_meta:
+        with ThreadPoolExecutor(max_workers=min(8, len(missing_meta))) as pool:
+            for meta, res in zip(missing_meta, pool.map(lambda m: _fetch_overview_item(m, force=force), missing_meta)):
+                fallback_items[meta["symbol"]] = res
+
+    fetched = []
+    delays = []
+    for meta in all_meta:
+        sym = meta["symbol"]
+        if sym in fallback_items:
+            fetched.append(fallback_items[sym])
+            delays.append(_DELAY_SECONDS)
+        else:
+            item = _resolve_item(meta)
+            d = item.pop("_delay_seconds", None)
+            if d is not None:
+                delays.append(int(d))
+            fetched.append(item)
 
     indices = [item for item in fetched if item["kind"] == "index"]
     stocks = [item for item in fetched if item["kind"] == "stock"]
+    used_tv = any(m["symbol"] in tv_quotes for m in all_meta)
+    observed_delay = max(delays) if delays else (_DELAY_SECONDS if not used_tv else 0)
     payload = {
         "market_state": market_state(),
-        "provider": _PROVIDER,
-        "delay_seconds": _DELAY_SECONDS,
+        "provider": "TradingView Scanner API" if used_tv else _PROVIDER,
+        "delay_seconds": observed_delay,
         "fetched_at": now_utc().isoformat(),
         "indices": indices,
         "stocks": stocks,

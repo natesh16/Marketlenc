@@ -1,0 +1,38 @@
+.watchlist-page { display: grid; gap: 18px; }
+.watchlist-page-header,
+.watchlist-table-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.watchlist-page-header h1 { margin: 2px 0 6px; }
+.watchlist-page-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-primary); font-size: 13px; }
+.watchlist-status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--text-muted); }
+.watchlist-status-dot.active { background: var(--green, #13c98a); box-shadow: 0 0 12px color-mix(in srgb, var(--green, #13c98a) 55%, transparent); }
+.watchlist-add-card { display: grid; grid-template-columns: minmax(200px, .8fr) minmax(320px, 1.6fr); align-items: center; gap: 24px; padding: 20px; }
+.watchlist-add-card h2,.watchlist-table-head h2 { margin: 0 0 5px; font-size: 17px; }
+.watchlist-add-card p,.watchlist-table-head p { margin: 0; }
+.watchlist-add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.watchlist-add-form > button { min-height: 44px; }
+.watchlist-page-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid color-mix(in srgb, #ff5969 45%, transparent); border-radius: 12px; background: color-mix(in srgb, #ff5969 9%, var(--panel-bg, #151922)); color: #ff8792; padding: 12px 16px; }
+.watchlist-quote-note { margin: -8px 0 0; }
+.watchlist-table-card { min-width: 0; overflow: hidden; padding: 20px; }
+.watchlist-table-head { margin-bottom: 16px; }
+.watchlist-feed-label { color: var(--text-muted); font-size: 12px; }
+.watchlist-table-scroll { overflow-x: auto; }
+.watchlist-table { width: 100%; border-collapse: collapse; min-width: 850px; }
+.watchlist-table th { color: var(--text-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-align: left; text-transform: uppercase; padding: 11px 12px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.1)); }
+.watchlist-table td { padding: 14px 12px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.07)); vertical-align: middle; white-space: nowrap; }
+.watchlist-table tbody tr:last-child td { border-bottom: 0; }
+.watchlist-table td:first-child strong,.watchlist-table td small { display: block; }
+.watchlist-table td:first-child small,.watchlist-table td.watchlist-price small,.watchlist-table td:nth-child(3) small { margin-top: 4px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.watchlist-toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.watchlist-toggle input { accent-color: var(--accent, #19c992); }
+.watchlist-empty { display: grid; place-items: center; gap: 8px; min-height: 180px; text-align: center; }
+.watchlist-empty p { margin: 0; }
+@media (max-width: 850px) {
+  .watchlist-page-header { align-items: flex-start; flex-direction: column; }
+  .watchlist-add-card { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-width: 520px) {
+  .watchlist-add-form { grid-template-columns: 1fr; }
+  .watchlist-add-form > button { width: 100%; }
+  .watchlist-table-card { padding: 14px; }
+  .watchlist-table-head { align-items: flex-start; flex-direction: column; }
+}

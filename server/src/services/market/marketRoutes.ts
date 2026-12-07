@@ -302,7 +302,9 @@ router.get(
     const requestedInterval = Number(req.query.intervalMs);
     const pollIntervalMs = Number.isFinite(requestedInterval)
       ? Math.max(1000, Math.min(60_000, Math.floor(requestedInterval)))
-      : Math.max(3000, env.QUOTE_POLL_INTERVAL_MS);
+      : istNow().isOpen
+        ? 2000
+        : Math.max(3000, env.QUOTE_POLL_INTERVAL_MS);
     const fastMode = pollIntervalMs <= 2000;
 
     const sse = openSse(req, res);

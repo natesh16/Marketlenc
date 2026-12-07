@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import BackgroundPicker from '../components/BackgroundPicker';
 import Layout from '../components/Layout';
 import { ToastProvider } from '../components/ToastContext';
 import { AuthProvider, RequireAuth } from '../features/auth/AuthContext';
@@ -12,6 +13,13 @@ const NewsPage = lazy(() => import('../features/news/NewsPage'));
 const AlertsPage = lazy(() => import('../features/alerts/AlertsPage'));
 const InPlayPage = lazy(() => import('../features/intraday/InPlayPage'));
 const ChartsPage = lazy(() => import('../features/charts/ChartsPage'));
+const AlgoTradingPage = lazy(() => import('../features/algo-trading/AlgoTradingPage'));
+const StrategyBuilderPage = lazy(() => import('../features/algo-trading/StrategyBuilderPage'));
+const StrategyLibraryPage = lazy(() => import('../features/algo-trading/StrategyLibraryPage'));
+const AlgoHistoryPage = lazy(() => import('../features/algo-trading/AlgoHistoryPage'));
+const SignalsPage = lazy(() => import('../features/algo-trading/SignalsPage'));
+const GoldIntelligencePage = lazy(() => import('../features/gold/GoldIntelligencePage'));
+const WatchlistPage = lazy(() => import('../features/watchlist/WatchlistPage'));
 
 function RouteFallback() {
   return (
@@ -26,6 +34,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <BackgroundPicker />
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
@@ -43,10 +52,17 @@ export default function App() {
                 <Route path="fundamental/:symbol" element={<FundamentalPage />} />
                 <Route path="research" element={<ResearchPage />} />
                 <Route path="research/:symbol" element={<ResearchPage />} />
+                <Route path="signals" element={<SignalsPage />} />
                 <Route path="news" element={<NewsPage />} />
+                <Route path="gold" element={<GoldIntelligencePage />} />
+                <Route path="watchlist" element={<WatchlistPage />} />
                 <Route path="alerts" element={<AlertsPage />} />
                 <Route path="in-play" element={<InPlayPage />} />
                 <Route path="in-play/:symbol" element={<InPlayPage />} />
+                <Route path="algo-trading" element={<AlgoTradingPage />} />
+                <Route path="algo-trading/strategy-builder" element={<StrategyBuilderPage />} />
+                <Route path="algo-trading/strategies" element={<StrategyLibraryPage />} />
+                <Route path="algo-trading/history" element={<AlgoHistoryPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

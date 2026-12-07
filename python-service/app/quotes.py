@@ -115,11 +115,12 @@ def candles(
     symbol: str,
     interval: str = Query(default="5m"),
     range: str = Query(default="1d"),
+    force: bool = Query(default=False),
     x_service_token: str | None = Header(default=None),
 ):
     _verify(x_service_token)
     try:
-        return quotes.get_candles(symbol, interval=interval, range_=range)
+        return quotes.get_candles(symbol, interval=interval, range_=range, force=force)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:

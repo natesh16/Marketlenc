@@ -1,3 +1,4 @@
+import GlassSelect from '../../components/GlassSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StockSearchInput from '../../components/StockSearchInput';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
@@ -403,13 +404,13 @@ export default function AlertsPage() {
           </label>
           <label>
             Condition
-            <select value={type} onChange={(event) => setType(event.target.value)}>
+            <GlassSelect value={type} onChange={(event) => setType(event.target.value)}>
               {RULE_TYPES.map((item) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
                 </option>
               ))}
-            </select>
+            </GlassSelect>
           </label>
           {selectedType.param && (
             <label>

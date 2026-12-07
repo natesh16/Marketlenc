@@ -53,7 +53,7 @@ def compute_fundamental_analysis(pack: dict) -> dict:
     f = pack.get("fundamentals", {}) or {}
     sh = pack.get("shareholding", {}) or {}
 
-    pnl: list[dict] = list(f.get("three_year_pnl") or [])
+    pnl: list[dict] = list(f.get("annual_pnl") or f.get("three_year_pnl") or [])
     quarters: list[dict] = list(f.get("quarterly_results") or [])
     latest = pnl[0] if pnl else {}
     prior = pnl[1] if len(pnl) > 1 else {}
@@ -84,6 +84,7 @@ def compute_fundamental_analysis(pack: dict) -> dict:
     debt_to_equity = _num(f.get("debt_to_equity"))
     market_cap = _num(company.get("market_cap"))
     price = _num(market.get("price"))
+    book_value_per_share = _num(f.get("book_value_per_share"))
 
     # Ratios
     growth = {
@@ -275,6 +276,14 @@ def compute_fundamental_analysis(pack: dict) -> dict:
             "sector": company.get("sector"),
             "industry": company.get("industry"),
             "market_cap": market_cap,
+            "net_worth": equity,
+            "net_worth_source": f.get("net_worth_source"),
+            "book_value_per_share": _round(book_value_per_share),
+            "book_value_source": f.get("book_value_source"),
+            "shares_outstanding": _num(f.get("shares_outstanding")),
+            "shares_outstanding_source": f.get("shares_outstanding_source"),
+            "eps": _round(eps_now),
+            "eps_source": f.get("eps_source"),
             "stock_type": company.get("stock_type"),
             "price": price,
             "change_pct": _num(market.get("change_pct")),
@@ -299,6 +308,7 @@ def compute_fundamental_analysis(pack: dict) -> dict:
         },
         "statements": {
             "annual_pnl": list(reversed(pnl)),
+            "annual_balance_sheet": list(reversed(f.get("annual_balance_sheet") or [])),
             "quarterly_results": list(reversed(quarters[:8])),
         },
         "shareholding": {

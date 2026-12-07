@@ -65,10 +65,10 @@ def quote_ttl_seconds() -> int:
     """Cache lifetime for live quotes based on the session state."""
     state = market_state()
     if state == "OPEN":
-        return max(5, int(os.getenv("QUOTE_TTL_OPEN_SECONDS", "20")))
+        return max(1, int(os.getenv("QUOTE_TTL_OPEN_SECONDS", "2")))
     if state == "PRE_OPEN":
-        return max(15, int(os.getenv("QUOTE_TTL_PREOPEN_SECONDS", "60")))
-    return max(60, int(os.getenv("QUOTE_TTL_CLOSED_SECONDS", "300")))
+        return max(5, int(os.getenv("QUOTE_TTL_PREOPEN_SECONDS", "15")))
+    return max(30, int(os.getenv("QUOTE_TTL_CLOSED_SECONDS", "120")))
 
 
 def technicals_ttl_seconds() -> int:

@@ -53,9 +53,14 @@ interface FundamentalPayload {
   };
   statements: {
     annual_pnl: Array<Record<string, any>>;
+    annual_balance_sheet?: Array<Record<string, any>>;
     quarterly_results: Array<Record<string, any>>;
   };
   shareholding: Record<string, any>;
+  cash_flow_statements?: Array<Record<string, any>>;
+  corporate_actions?: Array<Record<string, any>>;
+  competitors?: Array<Record<string, any>>;
+  provider_resources?: Record<string, boolean>;
   risks: Array<{
     id: string;
     severity: string;
@@ -79,6 +84,19 @@ const PIE_COLORS = [
 function fmtNum(val: number | null | undefined, suffix = ''): string {
   if (val == null || !Number.isFinite(Number(val))) return '—';
   return `${Number(val).toFixed(2)}${suffix}`;
+}
+
+function metricTone(value: unknown, goodFrom: number, badBelow: number): string {
+  if (value == null || value === '') return 'neutral';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 'neutral';
+  return n >= goodFrom ? 'positive' : n < badBelow ? 'negative' : 'neutral';
+}
+
+function debtTone(value: unknown): string {
+  if (value == null || value === '') return 'neutral';
+  const n = Number(value);
+  return !Number.isFinite(n) ? 'neutral' : n <= 0.5 ? 'positive' : n > 1 ? 'negative' : 'neutral';
 }
 
 export interface ShareholdingSlice {
@@ -197,7 +215,15 @@ function ShareholdingChart({ slices }: { slices: ShareholdingSlice[] }) {
               <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
             ))}
           </Pie>
-          <Tooltip formatter={(val: unknown, name: string) => [`${Number(val).toFixed(2)}%`, name]} />
+          <Tooltip
+            contentStyle={{
+              background: '#0D151D',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: '10px',
+              color: '#F1F5F9',
+            }}
+            formatter={(val: unknown, name: string) => [`${Number(val).toFixed(2)}%`, name]}
+          />
           <Legend />
         </PieChart>
       </ResponsiveContainer>
@@ -212,6 +238,7 @@ function formatStatementCell(column: string, value: unknown): string {
   if (!Number.isFinite(numeric)) return String(value);
   if (column.includes('eps')) return number(numeric, 2);
   if (column.includes('shares')) return compactNumber(numeric);
+  if (column.includes('pct') || column.includes('pe_') || column.includes('pb_') || column === 'debt_to_equity') return number(numeric, 2);
   return `₹${compactNumber(numeric)}`;
 }
 
@@ -265,6 +292,7 @@ export default function FundamentalPage() {
   const ratios = data?.ratios;
   const company = data?.company ?? {};
   const annualPnl = data?.statements?.annual_pnl ?? [];
+  const annualBalance = data?.statements?.annual_balance_sheet ?? [];
   const quarters = data?.statements?.quarterly_results ?? [];
   const sh = data?.shareholding ?? {};
   const { slices: shareholdingPie, hasOfficialSplit } = buildShareholdingPie(sh);
@@ -278,7 +306,7 @@ export default function FundamentalPage() {
         <p className="eyebrow">Fundamental stock analysis</p>
         <h1>Financials, ratios &amp; scorecard</h1>
         <p className="muted">
-          Deterministic ratio engine, 3-year &amp; quarterly financial trends, rule-based 100-point scorecard, and risk
+          Deterministic ratio engine, five-year annual &amp; quarterly financial trends, rule-based 100-point scorecard, and risk
           signals for NSE/BSE equities.
         </p>
 
@@ -345,6 +373,13 @@ export default function FundamentalPage() {
             </div>
           </section>
 
+          {data.formula_version === 'market-data-only' && (
+            <section className="card" role="status">
+              <strong>Showing Upstox market details only.</strong>
+              <p className="muted">The processing service is unavailable, so financial statements, ratios, and the fundamental score could not be calculated.</p>
+            </section>
+          )}
+
           <StatGrid
             items={[
               {
@@ -359,23 +394,36 @@ export default function FundamentalPage() {
                 hint: signedPercent(company.change_pct),
                 className: changeClass(company.change_pct),
               },
-              { label: 'Market Cap', value: money(company.market_cap, company.currency ?? 'INR') },
-              { label: 'P/E Ratio', value: fmtNum(ratios.valuation.pe), hint: ratios.valuation.industry_pe ? `Ind P/E ${fmtNum(ratios.valuation.industry_pe)}` : undefined },
-              { label: 'ROE %', value: percent(ratios.profitability.roe_pct) },
-              { label: 'ROCE %', value: percent(ratios.profitability.roce_pct) },
-              { label: 'Debt / Equity', value: fmtNum(ratios.financial_health.debt_to_equity) },
-              { label: 'Free Cash Flow', value: money(ratios.cash_flow.free_cash_flow, company.currency ?? 'INR') },
+              { label: 'Market Cap', value: money(company.market_cap, company.currency ?? 'INR'), hint: company.market_cap_source ?? 'Unavailable in provider data' },
+              { label: 'EPS / Share', value: money(company.eps, company.currency ?? 'INR'), hint: company.eps_source ?? 'Unavailable in financial source', className: metricTone(company.eps, 0.01, 0) },
+              { label: 'Net Worth / Equity', value: money(company.net_worth, company.currency ?? 'INR'), hint: company.net_worth_source ?? 'Unavailable in financial source', className: metricTone(company.net_worth, 1, 0) },
+              { label: 'Book Value / Share', value: money(company.book_value_per_share, company.currency ?? 'INR'), hint: company.book_value_source ?? 'Needs net worth and outstanding shares', className: metricTone(company.book_value_per_share, 1, 0) },
+              { label: 'P/E Ratio', value: fmtNum(ratios.valuation.pe), hint: ratios.valuation.industry_pe ? `Industry P/E ${fmtNum(ratios.valuation.industry_pe)}` : 'Valuation multiple · compare within sector' },
+              { label: 'P/B Ratio', value: fmtNum(ratios.valuation.pb), hint: 'Price to book · sector context matters' },
+              { label: 'ROE %', value: percent(ratios.profitability.roe_pct), className: metricTone(ratios.profitability.roe_pct, 15, 8) },
+              { label: 'ROCE %', value: percent(ratios.profitability.roce_pct), className: metricTone(ratios.profitability.roce_pct, 15, 8) },
+              { label: 'Debt / Equity', value: fmtNum(ratios.financial_health.debt_to_equity), hint: company.debt_to_equity_source ?? 'Borrowings not supplied by provider', className: debtTone(ratios.financial_health.debt_to_equity) },
+              { label: 'Free Cash Flow', value: money(ratios.cash_flow.free_cash_flow, company.currency ?? 'INR'), hint: company.free_cash_flow_source ?? 'Capital expenditure not supplied by provider', className: metricTone(ratios.cash_flow.free_cash_flow, 0, 0) },
             ]}
           />
+          {company.description && (
+            <section className="card">
+              <h2>Company Profile</h2>
+              <p className="muted">{company.description}</p>
+              {company.sector_market_cap_inr?.formatted && <p className="small">Sector market cap: ₹{company.sector_market_cap_inr.formatted}</p>}
+            </section>
+          )}
+          <p className="muted small">Green/red is a rule-based screening cue, not a verdict: ROE/ROCE use 15% and 8% guide levels, debt-to-equity uses 0.5× and 1×, and negative EPS or free cash flow is flagged red. P/E and P/B stay neutral because valuation depends on sector and growth.</p>
 
           <PriceChart
             key={data.symbol}
             symbol={data.symbol}
             title={`${data.symbol} Price Action (Candlesticks)`}
-            height={320}
+            height={500}
             defaultRange="6mo"
             defaultInterval="1d"
-            defaultEngine="ohlcv"
+            defaultEngine="tradingview"
+            directTradingView
           />
 
           <div className="two-col">
@@ -440,21 +488,31 @@ export default function FundamentalPage() {
 
           <div className="two-col">
             <section className="card">
-              <h2>3-Year Annual Performance</h2>
-              <p className="muted">Revenue vs. Net Income across recent annual periods.</p>
+              <h2>Five-Year Annual Performance</h2>
+              <p className="muted">Revenue vs. net income across up to five reported fiscal years. Missing provider years are left blank.</p>
               {annualPnl.length === 0 ? (
                 <p className="muted">Annual P&amp;L history unavailable.</p>
               ) : (
-                <div style={{ width: '100%', height: 270 }}>
+                <div style={{ width: '100%', height: 340 }}>
                   <ResponsiveContainer>
                     <BarChart data={annualPnl}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-                      <YAxis tick={{ fontSize: 11 }} width={76} tickFormatter={(val) => compactNumber(val)} />
-                      <Tooltip formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.07)" />
+                      <XAxis dataKey="period" tick={{ fontSize: 12, fill: '#94A3B8' }} stroke="rgba(255, 255, 255, 0.12)" />
+                      <YAxis tick={{ fontSize: 11, fill: '#94A3B8' }} stroke="rgba(255, 255, 255, 0.12)" width={76} tickFormatter={(val) => compactNumber(val)} />
+                      <Tooltip
+                        contentStyle={{
+                          background: '#0D151D',
+                          border: '1px solid rgba(255, 255, 255, 0.14)',
+                          borderRadius: '10px',
+                          color: '#F1F5F9',
+                        }}
+                        formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]}
+                      />
                       <Legend />
-                      <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="net_income" name="Net Income" fill="#047857" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="revenue" name="Revenue" fill="#4C9AFF" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="net_income" name="Net Income" radius={[4, 4, 0, 0]}>
+                        {annualPnl.map((row, index) => <Cell key={`${row.period}-${index}`} fill={Number(row.net_income) >= 0 ? '#16C784' : '#EA3943'} />)}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -467,16 +525,24 @@ export default function FundamentalPage() {
               {quarters.length === 0 ? (
                 <p className="muted">Quarterly performance history unavailable.</p>
               ) : (
-                <div style={{ width: '100%', height: 270 }}>
+                <div style={{ width: '100%', height: 340 }}>
                   <ResponsiveContainer>
                     <LineChart data={quarters}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} width={76} tickFormatter={(val) => compactNumber(val)} />
-                      <Tooltip formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.07)" />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#94A3B8' }} stroke="rgba(255, 255, 255, 0.12)" />
+                      <YAxis tick={{ fontSize: 11, fill: '#94A3B8' }} stroke="rgba(255, 255, 255, 0.12)" width={76} tickFormatter={(val) => compactNumber(val)} />
+                      <Tooltip
+                        contentStyle={{
+                          background: '#0D151D',
+                          border: '1px solid rgba(255, 255, 255, 0.14)',
+                          borderRadius: '10px',
+                          color: '#F1F5F9',
+                        }}
+                        formatter={(val: unknown) => [`₹${compactNumber(val)}`, undefined]}
+                      />
                       <Legend />
-                      <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
-                      <Line type="monotone" dataKey="net_income" name="Net Income" stroke="#047857" strokeWidth={2} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#4C9AFF" strokeWidth={2} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="net_income" name="Net Income" stroke="#16C784" strokeWidth={2} dot={{ r: 3 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -538,13 +604,20 @@ export default function FundamentalPage() {
           </div>
 
           <section className="card">
-            <h2>3-Year Annual Financial Summary</h2>
+            <h2>Five-Year Profit &amp; Loss Statement</h2>
+            <p className="muted">Reported annual figures; source coverage varies by company and values are not projected.</p>
             <DataTable
               rows={annualPnl}
               formatCell={formatStatementCell}
               onOpen={open}
               empty="No annual statement rows available."
             />
+          </section>
+
+          <section className="card">
+            <h2>Five-Year Balance Sheet</h2>
+            <p className="muted">Assets, liabilities, debt, cash and net worth by reported annual period.</p>
+            <DataTable rows={annualBalance} formatCell={formatStatementCell} onOpen={open} empty="Annual balance sheet history unavailable from the current source." />
           </section>
 
           <section className="card">
@@ -556,6 +629,44 @@ export default function FundamentalPage() {
               empty="No quarterly statement rows available."
             />
           </section>
+
+          {(data.cash_flow_statements?.length ?? 0) > 0 && (
+            <section className="card">
+              <h2>Cash Flow Statement</h2>
+              <p className="muted">Reported operating, investing, and financing cash flows from Upstox.</p>
+              <DataTable rows={data.cash_flow_statements ?? []} formatCell={formatStatementCell} onOpen={open} empty="Cash flow statement unavailable." />
+            </section>
+          )}
+
+          {(data.corporate_actions?.length ?? 0) > 0 && (
+            <section className="card">
+              <h2>Corporate Actions</h2>
+              <p className="muted">Dividends, bonuses, splits, and rights issues reported by Upstox.</p>
+              <DataTable rows={data.corporate_actions ?? []} onOpen={open} empty="No corporate actions returned." />
+            </section>
+          )}
+
+          {(data.competitors?.length ?? 0) > 0 && (
+            <section className="card">
+              <h2>Sector Peers</h2>
+              <p className="muted">Peer company profiles and sector context returned by Upstox.</p>
+              <DataTable rows={data.competitors ?? []} onOpen={open} empty="No peer data returned." />
+            </section>
+          )}
+
+          {data.provider_resources && (
+            <section className="card">
+              <h2>Data Source Coverage</h2>
+              <p className="muted">Upstox resource status for this analysis. Unavailable resources may have no company data.</p>
+              <div className="toast-details">
+                {Object.entries(data.provider_resources as Record<string, boolean>).map(([name, available]) => (
+                  <span key={name} className="toast-detail">
+                    <span className="toast-detail-label">{name.replace(/_/g, ' ')}:</span> {available ? 'Loaded' : 'Unavailable'}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 
