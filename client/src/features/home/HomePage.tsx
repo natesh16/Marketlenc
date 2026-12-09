@@ -7,8 +7,10 @@ import { api } from '../../lib/api';
 import { relativeTime } from '../../lib/format';
 import type { WatchlistItem } from '../../lib/types';
 import type { AlgoOverview } from '../algo-trading/types';
+import BullionSummaryCard from './components/BullionSummaryCard';
 import GlobalStockSearch from './components/GlobalStockSearch';
 import MarketClock from './components/MarketClock';
+import MarketIndicesStrip from './components/MarketIndicesStrip';
 import MarketNewsPanel from './components/MarketNewsPanel';
 import NseIntelligencePanel from './components/NseIntelligencePanel';
 import PaperTradingSummary from './components/PaperTradingSummary';
@@ -131,22 +133,14 @@ export default function HomePage() {
         </button>
       </div>
 
-      <div id="home-panel-grid" className={`home-grid${panelsOpen ? '' : ' panels-collapsed'}`}>
-        <div className="home-col home-col-left">
-          <MarketNewsPanel />
-          <PaperTradingSummary
-            overview={overview}
-            loading={overviewLoading}
-            error={overviewError}
-            onRetry={refreshAll}
-          />
+      <div id="home-panel-grid" className={`home-overview-stack${panelsOpen ? '' : ' panels-collapsed'}`}>
+        <div className="home-market-band">
+          <MarketIndicesStrip />
+          <BullionSummaryCard />
+          <NseIntelligencePanel />
         </div>
 
-        <div className="home-center" aria-hidden="true">
-          <div className="home-center-glow" />
-        </div>
-
-        <div className="home-col home-col-right">
+        <div className="home-workspace-grid">
           <WatchlistPanel
             items={items}
             quotes={quotes}
@@ -160,13 +154,23 @@ export default function HomePage() {
             onManage={() => setManageOpen(true)}
             marketState={state}
           />
-          <StrategyPerformancePanel
-            overview={overview}
-            loading={overviewLoading}
-            error={overviewError}
-            onRetry={refreshAll}
-          />
-          <NseIntelligencePanel />
+
+          <MarketNewsPanel />
+
+          <div className="home-col home-col-desk">
+            <PaperTradingSummary
+              overview={overview}
+              loading={overviewLoading}
+              error={overviewError}
+              onRetry={refreshAll}
+            />
+            <StrategyPerformancePanel
+              overview={overview}
+              loading={overviewLoading}
+              error={overviewError}
+              onRetry={refreshAll}
+            />
+          </div>
         </div>
       </div>
 

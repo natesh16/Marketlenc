@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from providers.gold_intelligence import fetch_instrument, fetch_news, overview
+from providers.gold_intelligence import fetch_instrument, fetch_news, overview, summary
 
 router = APIRouter(prefix="/internal/gold", tags=["gold-intelligence"])
 
@@ -24,6 +24,13 @@ def gold_overview(timeframe: str = Query(default="5m"), refresh: bool = False, x
     try: return overview(timeframe,refresh)
     except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
     except Exception as exc: raise HTTPException(status_code=502,detail=f"Gold overview failed: {str(exc)[:180]}") from exc
+
+
+@router.get("/summary")
+def gold_summary(refresh: bool = False, x_service_token: str | None = Header(default=None)):
+    _verify(x_service_token)
+    try: return summary(refresh)
+    except Exception as exc: raise HTTPException(status_code=502,detail=f"Gold summary failed: {str(exc)[:180]}") from exc
 
 
 @router.get("/price/{instrument}")

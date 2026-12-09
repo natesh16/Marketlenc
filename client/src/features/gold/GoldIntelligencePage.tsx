@@ -12,7 +12,13 @@ type GoldInstrument = {
   quote: { price: number; change: number | null; changePct: number | null; open: number | null; previousClose: number | null; high: number | null; low: number | null } | null;
   candles: GoldCandle[]; technical: Record<string, any> | null; provider: string | null; delaySeconds: number | null; asOf: string | null; stale: boolean; marketStatus: string; error: string | null;
 };
-type Article = { _id?: string; headline: string; publisher: string; publishedAt: string; url: string; source: string; analysis?: { category?: string; instruments?: string[]; sentiment?: string; impact_horizon?: string; expected_volatility?: string; summary?: string; why_it_matters?: string; impact?: string; confidence?: string; evidence?: string[]; interpretation?: string } | null };
+type Article = { _id?: string; headline: string; publisher: string; publishedAt: string; url: string; source: string; analysis?: { category?: string; instruments?: string[] | string; sentiment?: string; impact_horizon?: string; expected_volatility?: string; summary?: string; why_it_matters?: string; impact?: string; confidence?: string; evidence?: string[] | string; interpretation?: string } | null };
+
+function normalizeList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((item) => String(item ?? '').trim()).filter(Boolean);
+  if (typeof value === 'string' && value.trim()) return [value.trim()];
+  return [];
+}
 type Overview = {
   instruments: Record<GoldInstrumentKey, GoldInstrument>;
   indiaMarket?: { impliedSpotEquivalentInrPer10g: number | null; stale: boolean; asOf: string | null; basis: string; disclaimer: string };
@@ -281,7 +287,10 @@ export default function GoldIntelligencePage() {
           {overview?.news?.ai?.error && <p className="gold-missing-data">AI news interpretation temporarily unavailable (quota/auth limit); showing sourced headlines.</p>}
           {!overview?.news?.articles?.length && <p className="muted">No current articles returned by the source. News is not fabricated.</p>}
           <div className="gold-news-list">{overview?.news?.articles?.map((article,index) => {
-            const analysis=article.analysis; const tone=analysis?.sentiment?.includes('bullish') ? 'positive' : analysis?.sentiment?.includes('bearish') ? 'negative' : 'neutral';
+            const analysis = article.analysis;
+            const sentimentText = typeof analysis?.sentiment === 'string' ? analysis.sentiment : '';
+            const tone = sentimentText.includes('bullish') ? 'positive' : sentimentText.includes('bearish') ? 'negative' : 'neutral';
+            const evidenceList = normalizeList(analysis?.evidence);
             return <article className="gold-news-item" key={article.url || index}>
               <div className="gold-news-meta"><span>{article.publisher}</span><span>{article.publishedAt ? relativeTime(article.publishedAt) : 'Time unavailable'}</span></div>
               <button
@@ -294,8 +303,8 @@ export default function GoldIntelligencePage() {
                     [
                       analysis?.summary ?? analysis?.why_it_matters ?? 'Full headline attributed from News API feed.',
                       analysis?.interpretation ? `\nInterpretation: ${analysis.interpretation}` : null,
-                      analysis?.sentiment ? `Sentiment: ${analysis.sentiment.replace(/_/g, ' ')}` : null,
-                      analysis?.evidence?.length ? `Evidence: ${analysis.evidence.join(' | ')}` : null,
+                      sentimentText ? `Sentiment: ${sentimentText.replace(/_/g, ' ')}` : null,
+                      evidenceList.length ? `Evidence: ${evidenceList.join(' | ')}` : null,
                     ]
                       .filter(Boolean)
                       .join('\n'),
@@ -305,7 +314,7 @@ export default function GoldIntelligencePage() {
               >
                 {article.headline}
               </button>
-              {analysis ? <><div className="gold-news-tags"><span className={`sentiment-mini ${tone}`}>{analysis.sentiment?.replace(/_/g,' ')}</span><span className="badge-soft">{analysis.category ?? 'Gold'}</span><span className="badge-soft">{analysis.impact_horizon ?? 'Horizon unavailable'}</span><span className="muted small">AI confidence: {analysis.confidence ?? 'low'} · not win probability</span></div><p>{analysis.summary ?? analysis.why_it_matters ?? 'No summary returned.'}</p><p className="muted small"><strong>Interpretation:</strong> {analysis.interpretation ?? analysis.impact ?? 'Not available'} {analysis.expected_volatility ? `· Volatility ${analysis.expected_volatility}` : ''}</p>{analysis.evidence?.length ? <small className="muted">Evidence: {analysis.evidence.join(' · ')}</small> : null}</> : <p className="muted small">AI analysis unavailable; only the attributed headline is shown.</p>}
+              {analysis ? <><div className="gold-news-tags"><span className={`sentiment-mini ${tone}`}>{sentimentText ? sentimentText.replace(/_/g,' ') : 'neutral'}</span><span className="badge-soft">{analysis.category ?? 'Gold'}</span><span className="badge-soft">{analysis.impact_horizon ?? 'Horizon unavailable'}</span><span className="muted small">AI confidence: {analysis.confidence ?? 'low'} · not win probability</span></div><p>{analysis.summary ?? analysis.why_it_matters ?? 'No summary returned.'}</p><p className="muted small"><strong>Interpretation:</strong> {analysis.interpretation ?? analysis.impact ?? 'Not available'} {analysis.expected_volatility ? `· Volatility ${analysis.expected_volatility}` : ''}</p>{evidenceList.length ? <small className="muted">Evidence: {evidenceList.join(' · ')}</small> : null}</> : <p className="muted small">AI analysis unavailable; only the attributed headline is shown.</p>}
             </article>;
           })}</div>
         </section>

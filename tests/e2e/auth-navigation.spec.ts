@@ -49,11 +49,18 @@ test.describe('MarketLens Auth & Main Navigation Flow', () => {
   test('renders home workspace panels and resolves Indian equity search', async ({ page }) => {
     await signIn(page);
 
+    await expect(page.getByRole('region', { name: 'Key Indices Today' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Gold & Silver Today' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'NSE Market Pulse' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Top Gainers · Today' })).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole('heading', { level: 3, name: 'Top Losers · Today' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Most Active · Today' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Sector Performance · Today' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Institutional Flow · FII / DII' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Market News' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Paper Trading' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Watchlist' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Strategy Performance' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'NSE Market Pulse' })).toBeVisible();
 
     const searchBox = page.getByRole('textbox', { name: 'Global stock search' });
     await searchBox.click();
@@ -103,7 +110,10 @@ test.describe('MarketLens Auth & Main Navigation Flow', () => {
     await expect(page).toHaveURL(/\/gold$/);
     await expect(page.getByRole('heading', { level: 1, name: 'India Gold Market Intelligence' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('heading', { level: 2, name: 'Indian Gold Market Board' })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('IBJA Official Benchmark').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('IBJA Official Benchmark').first()).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText(/Upstox MCX API \(GOLD FUT/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Spot Silver · XAG\/USD/)).toBeVisible();
+    expect(await page.locator('.gold-news-item').count()).toBeGreaterThan(0);
     await expect(page.getByText('Verified rate source needed')).toHaveCount(0);
     await expect(page.getByText('India data coverage:')).toHaveCount(0);
 

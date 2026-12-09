@@ -1249,7 +1249,7 @@ tr.muted-row td { opacity: 0.55; }
 .confidence.high { color: var(--green); border-color: var(--green-border); background: var(--green-bg); }
 .confidence.medium { color: var(--amber); border-color: rgba(245, 185, 66, 0.3); background: var(--warning-soft); }
 .confidence.low { color: var(--red); border-color: var(--red-border); background: var(--red-bg); }
-.agent-preview { margin: 8px 0; line-height: 1.55; }
+.agent-preview { margin: 8px 0; line-height: 1.55; white-space: pre-line; }
 .card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 
 /* News */

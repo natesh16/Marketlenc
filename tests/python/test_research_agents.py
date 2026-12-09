@@ -116,3 +116,81 @@ def test_fundamental_engine_keeps_foreign_direct_investment_separate_from_fpi():
     assert sh["foreign_direct_investment_pct"] == 22.91
     assert sh["foreign_institutions_including_fdi_pct"] == 33.22
     assert sh["dii_pct"] == 49.82
+
+
+def test_groq_model_order_prefers_high_success_models(monkeypatch):
+    from providers import ai_provider
+
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    models = ai_provider._models_for("groq")
+    assert models[0] == "openai/gpt-oss-120b"
+    assert models.index("qwen/qwen3.8-27b") < models.index("openai/gpt-oss-20b")
+
+
+def test_run_prompt_rotates_across_models_on_rate_limit(monkeypatch):
+    from providers import ai_provider
+
+    monkeypatch.setattr(ai_provider, "_COOLDOWN_UNTIL", {})
+    monkeypatch.setenv("AI_PRIMARY_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
+
+    calls = []
+
+    def fake_call(provider, model, prompt):
+        calls.append((provider, model))
+        if model == "openai/gpt-oss-120b":
+            raise RuntimeError("Error code: 429 - Rate limit reached")
+        return '{"summary": "Rotated ok"}'
+
+    monkeypatch.setattr(ai_provider, "_call", fake_call)
+    parsed, meta = ai_provider._run_prompt("Return JSON")
+    assert parsed["summary"] == "Rotated ok"
+    assert meta["provider"] == "groq"
+    assert meta["model"] == "qwen/qwen3.8-27b"
+    assert ("groq", "openai/gpt-oss-120b") in calls
+    assert ("groq", "qwen/qwen3.8-27b") in calls
+
+
+def test_all_five_research_agents_fall_back_deterministically():
+    from agents import (
+        fundamental_agent,
+        news_agent,
+        research_synthesis_agent,
+        risk_agent,
+        technical_agent,
+    )
+
+    pack = sample_pack()
+
+    def unavailable_ask(agent_name, instructions, evidence):
+        return {
+            "summary": "AI analysis unavailable; deterministic market data is still shown.",
+            "positives": [],
+            "concerns": ["gemini/gemini-2.5-flash attempt 1: 401"],
+            "risks": [],
+            "missing_data": ["External LLM provider quota/auth unavailable"],
+            "confidence": "low",
+            "evidence_used": [],
+            "provider": "none",
+            "attempted_providers": ["gemini:gemini-2.5-flash"],
+            "latency_ms": 12.0,
+        }
+
+    fundamental = fundamental_agent.run(pack, unavailable_ask)
+    technical = technical_agent.run(pack, unavailable_ask)
+    news = news_agent.run(pack, unavailable_ask)
+    risk = risk_agent.run(pack, fundamental, technical, news, unavailable_ask)
+    synthesis = research_synthesis_agent.run(pack, fundamental, technical, news, risk, unavailable_ask)
+
+    for agent in (fundamental, technical, news, risk, synthesis):
+        assert agent["provider"] == "deterministic-engine"
+        assert "AI analysis unavailable" not in agent["summary"]
+        assert len(agent["summary"].strip()) > 20
+        assert len(agent["evidence_used"]) >= 1
+        assert agent["confidence"] in ("low", "medium", "high")
+
+    assert "ITC" in synthesis["summary"]
+    assert "Valuation" in synthesis["summary"] or "Technical" in synthesis["summary"]
+

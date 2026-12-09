@@ -29,9 +29,15 @@ function sortTime(value?: string): number {
 function flattenSections(sections: IndiaNewsSection[]): NewsEntry[] {
   const seenTitles = new Set<string>();
   const seenUrls = new Set<string>();
-  const entries: NewsEntry[] = [];
+  const preferredOrder = ['markets', 'commodities', 'economy', 'corporate'];
+  const bySection = new Map<string, NewsEntry[]>();
 
-  for (const section of sections) {
+  const targetSections = sections.some((s) => preferredOrder.includes(s.id) && (s.items?.length ?? 0) > 0)
+    ? sections.filter((s) => preferredOrder.includes(s.id))
+    : sections;
+
+  for (const section of targetSections) {
+    const list: NewsEntry[] = [];
     for (const item of section.items ?? []) {
       if (!item.title) continue;
       const key = normaliseTitle(item.title);
@@ -39,15 +45,34 @@ function flattenSections(sections: IndiaNewsSection[]): NewsEntry[] {
       if (item.url && seenUrls.has(item.url)) continue;
       seenTitles.add(key);
       if (item.url) seenUrls.add(item.url);
-      entries.push({
+      list.push({
         ...item,
         sectionId: section.id,
         sectionTitle: SECTION_LABELS[section.id] ?? section.title,
       });
     }
+    list.sort((a, b) => sortTime(b.published_at) - sortTime(a.published_at));
+    bySection.set(section.id, list);
   }
 
-  return entries.sort((a, b) => sortTime(b.published_at) - sortTime(a.published_at));
+  // Round-robin across Markets, Commodities, Economy, Corporate so bullion and equities both appear.
+  const balanced: NewsEntry[] = [];
+  let round = 0;
+  while (balanced.length < 12) {
+    let added = false;
+    for (const secId of preferredOrder) {
+      const bucket = bySection.get(secId);
+      if (bucket && round < bucket.length) {
+        balanced.push(bucket[round]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round += 1;
+  }
+
+  if (balanced.length > 0) return balanced;
+  return Array.from(bySection.values()).flat().sort((a, b) => sortTime(b.published_at) - sortTime(a.published_at));
 }
 
 export default function MarketNewsPanel() {

@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 import threading
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote_plus, quote, urlparse
@@ -43,6 +44,19 @@ def _upstox_headers() -> dict[str, str] | None:
     return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
 
+def _matches_mcx_contract(row: dict, underlying: str) -> bool:
+    if str(row.get("instrument_type") or "").upper() != "FUT":
+        return False
+    target = underlying.upper()
+    u_sym = str(row.get("underlying_symbol") or "").upper()
+    if u_sym:
+        return u_sym == target
+    t_sym = str(row.get("trading_symbol") or "").upper()
+    if t_sym:
+        return t_sym.startswith(f"{target} ")
+    return str(row.get("name") or "").upper() == target
+
+
 def _resolve_upstox_mcx_contract(underlying: str) -> dict | None:
     now = time.time()
     with _LOCK:
@@ -61,19 +75,13 @@ def _resolve_upstox_mcx_contract(underlying: str) -> dict | None:
     resp.raise_for_status()
     rows = resp.json().get("data") or []
     today_iso = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
-    prefix = f"{underlying.upper()} FUT "
     contracts = [
         r for r in rows
-        if str(r.get("trading_symbol") or "").upper().startswith(prefix)
-        and str(r.get("instrument_type") or "").upper() == "FUT"
+        if _matches_mcx_contract(r, underlying)
         and str(r.get("expiry") or "") >= today_iso
     ]
     if not contracts:
-        contracts = [
-            r for r in rows
-            if str(r.get("trading_symbol") or "").upper().startswith(prefix)
-            and str(r.get("instrument_type") or "").upper() == "FUT"
-        ]
+        contracts = [r for r in rows if _matches_mcx_contract(r, underlying)]
     contracts.sort(key=lambda r: str(r.get("expiry") or "9999-99-99"))
     if not contracts:
         return None
@@ -129,6 +137,24 @@ def _upstox_mcx_fetch(underlying: str, interval: str) -> dict | None:
     if interval == "4h" and candles:
         candles = _resample_4h(candles)
 
+    tech_candles = candles
+    if len(tech_candles) < 3 and interval != "1d":
+        daily_from = (today - timedelta(days=180)).isoformat()
+        daily_by_t: dict[str, dict] = {}
+        for d_url in (
+            f"https://api.upstox.com/v3/historical-candle/{enc_key}/days/1/{to_d}/{daily_from}",
+            f"https://api.upstox.com/v3/historical-candle/intraday/{enc_key}/days/1",
+        ):
+            try:
+                rd = requests.get(d_url, headers=headers, timeout=8)
+                if rd.ok:
+                    for bar in _parse_upstox_candles(rd.json().get("data", {}).get("candles") or []):
+                        daily_by_t[bar["t"]] = bar
+            except Exception:
+                continue
+        if len(daily_by_t) >= 3:
+            tech_candles = [daily_by_t[k] for k in sorted(daily_by_t)]
+
     quote_info: dict | None = None
     try:
         rq = requests.get(
@@ -164,6 +190,7 @@ def _upstox_mcx_fetch(underlying: str, interval: str) -> dict | None:
         return None
     return {
         "candles": candles,
+        "tech_candles": tech_candles,
         "quote": quote_info,
         "contract": str(contract.get("trading_symbol") or underlying),
         "provider": f"Upstox MCX API ({contract.get('trading_symbol') or underlying})",
@@ -272,6 +299,7 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
         return {**hit[1],"cache":"hit"}
     spec=_INSTRUMENTS[key]; result={"instrument":key,"label":spec["label"],"marketType":spec["type"],"currency":spec["currency"],"timeframe":interval,"quote":None,"candles":[],"technical":None,"provider":None,"delaySeconds":None,"asOf":None,"stale":True,"marketStatus":"Unavailable","error":None}
     candles = []
+    tech_candles = []
     upstox_quote = None
     provider = None
     delay = None
@@ -281,11 +309,13 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
             u_res = _upstox_mcx_fetch(spec["upstox_symbol"], interval)
             if u_res:
                 candles = u_res.get("candles") or []
+                tech_candles = u_res.get("tech_candles") or candles
                 upstox_quote = u_res.get("quote")
                 provider = u_res.get("provider")
                 delay = u_res.get("delay_seconds", 0)
         except Exception:
             candles = []
+            tech_candles = []
 
     if not candles and not upstox_quote:
         try:
@@ -313,8 +343,9 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
 
     if upstox_quote and not candles:
         last_at = datetime.now(timezone.utc)
+        tech_result = _technical(tech_candles) if len(tech_candles) >= 3 else {"status": "insufficient_data"}
         result.update({
-            "quote": upstox_quote, "candles": [], "technical": {"status": "insufficient_data"},
+            "quote": upstox_quote, "candles": [], "technical": tech_result,
             "provider": provider, "delaySeconds": delay, "asOf": last_at.isoformat(),
             "stale": False, "marketStatus": "Provider-reported streaming", "error": None,
         })
@@ -334,7 +365,9 @@ def fetch_instrument(instrument: str, timeframe: str = "5m", refresh: bool = Fal
     freshness={"1m":300,"5m":900,"15m":1800,"30m":3600,"1h":7200,"4h":21600,"1d":345600}[interval]
     stale=(datetime.now(timezone.utc)-last_at.astimezone(timezone.utc)).total_seconds()>freshness
     if upstox_quote: stale = False
-    result.update({"quote":quote_obj,"candles":candles,"technical":_technical(candles),"provider":provider,"delaySeconds":delay,"asOf":last_at.isoformat(),"stale":stale,"marketStatus":"Last bar is stale" if stale else (f"Provider-reported delayed · {delay}s" if delay else "Provider-reported streaming"),"error":None})
+    if len(tech_candles) < 3:
+        tech_candles = candles
+    result.update({"quote":quote_obj,"candles":candles,"technical":_technical(tech_candles),"provider":provider,"delaySeconds":delay,"asOf":last_at.isoformat(),"stale":stale,"marketStatus":"Last bar is stale" if stale else (f"Provider-reported delayed · {delay}s" if delay else "Provider-reported streaming"),"error":None})
     with _LOCK: _CACHE[cache_key]=(now,result)
     return result
 
@@ -364,18 +397,57 @@ def _news_uncached(limit: int = 20) -> list[dict]:
     return items[:max(1,min(limit,40))]
 
 
+def _normalize_news_row(row: dict) -> dict:
+    raw_ev = row.get("evidence")
+    if isinstance(raw_ev, list):
+        evidence = [str(item).strip() for item in raw_ev if str(item).strip()]
+    elif isinstance(raw_ev, str) and raw_ev.strip():
+        evidence = [raw_ev.strip()]
+    else:
+        evidence = []
+
+    raw_inst = row.get("instruments")
+    if isinstance(raw_inst, list):
+        instruments = [str(item).strip() for item in raw_inst if str(item).strip()]
+    elif isinstance(raw_inst, str) and raw_inst.strip():
+        instruments = [raw_inst.strip()]
+    else:
+        instruments = []
+
+    sentiment = str(row.get("sentiment") or "neutral").strip().lower()
+    if sentiment not in ("strongly_bullish", "bullish", "neutral", "bearish", "strongly_bearish"):
+        sentiment = "neutral"
+
+    confidence = str(row.get("confidence") or "low").strip().lower()
+    if confidence not in ("low", "medium", "high"):
+        confidence = "low"
+
+    return {
+        **row,
+        "evidence": evidence,
+        "instruments": instruments,
+        "sentiment": sentiment,
+        "confidence": confidence,
+    }
+
+
 def fetch_news(limit: int = 20, refresh: bool = False) -> dict:
     now=time.time()
     with _LOCK: hit=_CACHE.get("news")
-    if not refresh and hit and now-hit[0]<600: return {**hit[1],"cache":"hit"}
+    if not refresh and hit and now-hit[0]<600:
+        cached = hit[1]
+        for article in cached.get("articles", []):
+            if isinstance(article.get("analysis"), dict):
+                article["analysis"] = _normalize_news_row(article["analysis"])
+        return {**cached,"cache":"hit"}
     articles=_news_uncached(limit)
     analyses={}; meta={"provider":"none","confidence":"low","error":"AI news interpretation unavailable"}
     if articles:
         try:
             from providers.ai_provider import ask_json
-            payload,meta=ask_json("Analyze the supplied financial news headlines for gold only. Ground every claim in the supplied headline. Separate confirmed headline facts from interpretation and expectations. Return JSON {articles:[{index,category,instruments,sentiment,impact_horizon,expected_volatility,summary,why_it_matters,impact,confidence,evidence,interpretation}],overall_sentiment}. sentiment must be strongly_bullish,bullish,neutral,bearish,strongly_bearish. confidence is low,medium,high and is NOT a success probability. Do not invent article-body facts. Headlines: "+str([{ "index":i,"headline":a["headline"],"publisher":a["publisher"],"publishedAt":a["publishedAt"],"url":a["url"]} for i,a in enumerate(articles[:20])]))
+            payload,meta=ask_json("Analyze the supplied financial news headlines for gold only. Ground every claim in the supplied headline. Separate confirmed headline facts from interpretation and expectations. Return JSON {articles:[{index,category,instruments,sentiment,impact_horizon,expected_volatility,summary,why_it_matters,impact,confidence,evidence,interpretation}],overall_sentiment}. sentiment must be strongly_bullish,bullish,neutral,bearish,strongly_bearish. confidence is low,medium,high and is NOT a success probability. evidence and instruments must be arrays of strings. Do not invent article-body facts. Headlines: "+str([{ "index":i,"headline":a["headline"],"publisher":a["publisher"],"publishedAt":a["publishedAt"]} for i,a in enumerate(articles[:10])]))
             if payload:
-                analyses={int(row["index"]):row for row in payload.get("articles",[]) if isinstance(row,dict) and str(row.get("index","")).isdigit()}
+                analyses={int(row["index"]):_normalize_news_row(row) for row in payload.get("articles",[]) if isinstance(row,dict) and str(row.get("index","")).isdigit()}
         except Exception as exc: meta={"provider":"none","error":str(exc)[:160],"confidence":"low"}
     for i,article in enumerate(articles):
         article["analysis"]=analyses.get(i)
@@ -534,8 +606,15 @@ def fetch_ibja_retail_gold(refresh: bool = False) -> dict:
 
 
 def overview(timeframe: str="5m", refresh: bool=False) -> dict:
-    instruments={key:fetch_instrument(key,timeframe,refresh) for key in _INSTRUMENTS}
-    retail=fetch_ibja_retail_gold(refresh=refresh)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        inst_futures = {key: pool.submit(fetch_instrument, key, timeframe, refresh) for key in _INSTRUMENTS}
+        retail_future = pool.submit(fetch_ibja_retail_gold, refresh)
+        news_future = pool.submit(fetch_news, 20, refresh)
+        events_future = pool.submit(fetch_economic_events, refresh)
+        instruments = {key: fut.result() for key, fut in inst_futures.items()}
+        retail = retail_future.result()
+        news = news_future.result()
+        events = events_future.result()
     fx=instruments["USDINR"]["quote"]; spot=instruments["XAUUSD"]["quote"]
     spot_stale=bool(instruments["XAUUSD"].get("stale")); fx_stale=bool(instruments["USDINR"].get("stale"))
     implied_inr_per_10g=round(float(spot["price"])*float(fx["price"])*10/31.1034768,2) if spot and fx else None
@@ -546,8 +625,6 @@ def overview(timeframe: str="5m", refresh: bool=False) -> dict:
         "basis":"XAU/USD × USD/INR converted from one troy ounce to 10 grams",
         "disclaimer":"Calculated international spot equivalent only. Excludes import duty, GST, local premium and making charges; it is not an MCX or retail quote.",
     }
-    news=fetch_news(20,refresh)
-    events=fetch_economic_events(refresh)
     coverage_missing=[]
     for key,value in instruments.items():
         if value["quote"] is None: coverage_missing.append(f"{key} price data")
@@ -587,3 +664,43 @@ def overview(timeframe: str="5m", refresh: bool=False) -> dict:
         score=round(sum(components[k]*w for k,w in (("technical",.35),("news",.30),("usdInrDollar",.15),("economicEvents",.10),("volatilityMomentum",.10))))
         score_label="Strong Bullish" if score>=80 else "Bullish" if score>=60 else "Neutral" if score>=41 else "Bearish" if score>=21 else "Strong Bearish"
     return {"instruments":instruments,"indiaMarket":india_market,"dataCoverageIssues":sorted(set(coverage_missing)),"retailGold":retail,"news":news,"economicEvents":events,"signals":signal,"intelligenceScore":{"score":score,"label":score_label,"components":components,"weights":{"technical":35,"news":30,"usdInrDollar":15,"economicEvents":10,"volatilityMomentum":10},"missingData":sorted(set(score_missing)),"asOf":datetime.now(timezone.utc).isoformat(),"explanation":"India-focused context score combining global spot gold, USD/INR, sourced news and official events. It is not an MCX quote or a probability of trading success." if score is not None else "Score withheld because required sourced inputs are unavailable or stale."},"asOf":datetime.now(timezone.utc).isoformat()}
+
+
+def summary(refresh: bool = False) -> dict:
+    """Lightweight daily bullion summary (MCX Gold, Gold Mini, Spot Gold/Silver, IBJA 24K/22K, headlines)."""
+    keys = ("MCX_GOLD", "MCX_GOLD_MINI", "XAUUSD", "XAGUSD")
+    with _LOCK:
+        news_hit = _CACHE.get("news")
+
+    def _quick_headlines() -> list[dict]:
+        if not refresh and news_hit and (time.time() - news_hit[0]) < 600:
+            return (news_hit[1].get("articles") or [])[:5]
+        return _news_uncached(limit=6)[:5]
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        inst_futures = {k: pool.submit(fetch_instrument, k, "5m", refresh) for k in keys}
+        retail_future = pool.submit(fetch_ibja_retail_gold, refresh)
+        headlines_future = pool.submit(_quick_headlines)
+        instruments = {}
+        for k, fut in inst_futures.items():
+            row = fut.result()
+            instruments[k] = {
+                "instrument": row.get("instrument"),
+                "label": row.get("label"),
+                "currency": row.get("currency"),
+                "quote": row.get("quote"),
+                "trend": (row.get("technical") or {}).get("trend"),
+                "provider": row.get("provider"),
+                "asOf": row.get("asOf"),
+                "stale": row.get("stale"),
+            }
+        retail = retail_future.result()
+        headlines = headlines_future.result()
+
+    return {
+        "instruments": instruments,
+        "retailGold": retail,
+        "headlines": headlines,
+        "asOf": datetime.now(timezone.utc).isoformat(),
+    }
+

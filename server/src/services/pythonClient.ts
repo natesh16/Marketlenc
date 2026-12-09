@@ -202,6 +202,11 @@ export async function fetchPythonGoldOverview(timeframe = '5m', refresh = false)
   return request<Record<string, any>>(`/internal/gold/overview?${params}`, {}, 60_000);
 }
 
+export async function fetchPythonGoldSummary(refresh = false) {
+  const params = new URLSearchParams({ refresh: String(refresh) });
+  return request<Record<string, any>>(`/internal/gold/summary?${params}`, {}, 25_000);
+}
+
 export async function fetchPythonGoldNews(refresh = false, limit = 20) {
   const params = new URLSearchParams({ refresh: String(refresh), limit: String(limit) });
   return request<Record<string, any>>(`/internal/gold/news?${params}`, {}, 35_000);

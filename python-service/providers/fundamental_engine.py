@@ -1,4 +1,3 @@
-"""Deterministic Fundamental Analysis Engine (ratios, 100-pt scorecard, risk flags)."""
 from __future__ import annotations
 
 import math

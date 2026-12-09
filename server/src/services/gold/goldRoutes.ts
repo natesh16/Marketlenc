@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { asyncHandler, AppError } from '../../middleware/errors.js';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { GOLD_INSTRUMENTS, GoldAlertEvent, GoldAlertRule, GoldEconomicEvent, GoldNews, GoldPriceHistory, GoldSignal } from '../../models/GoldIntelligence.js';
-import { fetchPythonGoldNews, fetchPythonGoldOverview } from '../pythonClient.js';
+import { fetchPythonGoldNews, fetchPythonGoldOverview, fetchPythonGoldSummary } from '../pythonClient.js';
 
 const router = Router();
 const timeframes = ['1m','5m','15m','30m','1h','4h','1d'] as const;
@@ -100,6 +100,11 @@ export async function evaluateRules(userId: string, payload: Record<string, any>
     }
   }
 }
+
+router.get('/summary', asyncHandler(async (req, res) => {
+  const payload = await fetchPythonGoldSummary(req.query.refresh === 'true');
+  res.json(payload);
+}));
 
 router.get('/overview', validateQuery(z.object({ timeframe: z.enum(timeframes).optional().default('5m'), refresh: z.enum(['true','false']).optional() })), asyncHandler(async (req, res) => {
   const payload = await fetchPythonGoldOverview(String(req.query.timeframe), req.query.refresh === 'true');
